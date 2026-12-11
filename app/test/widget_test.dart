@@ -28,12 +28,19 @@ void main() {
         ),
       );
 
-      // Tap login without filling fields
-      await tester.tap(find.text('Entrar'));
+      // Submit button is disabled when fields are empty
+      final button = tester.widget<FilledButton>(find.byType(FilledButton));
+      expect(button.onPressed, isNull);
+
+      // Interact with fields and clear them to trigger inline validation
+      await tester.enterText(find.byType(TextFormField).first, 'a');
+      await tester.enterText(find.byType(TextFormField).first, '');
+      await tester.enterText(find.byType(TextFormField).last, 'a');
+      await tester.enterText(find.byType(TextFormField).last, '');
       await tester.pump();
 
-      expect(find.text('Informe seu email'), findsOneWidget);
-      expect(find.text('Informe sua senha'), findsOneWidget);
+      expect(find.text('Email obrigatório'), findsOneWidget);
+      expect(find.text('Mínimo 8 caracteres'), findsOneWidget);
     });
 
     testWidgets('validates email format', (WidgetTester tester) async {

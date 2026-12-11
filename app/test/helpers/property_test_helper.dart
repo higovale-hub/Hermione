@@ -117,8 +117,8 @@ String generateInvalidEmail(Random random) {
       final domain = _randomString(random, _domainChars, random.nextInt(5) + 1);
       return '$local@$domain';
     case 3:
-      // Too long (> 254 chars)
-      final local = _randomString(random, _emailLocalChars, 200);
+      // Too long (> 254 chars): 210 + 1 (@) + 45 + 4 (.com) = 260 chars
+      final local = _randomString(random, _emailLocalChars, 210);
       final domain = _randomString(random, _domainChars, 45);
       return '$local@$domain.com';
     case 4:

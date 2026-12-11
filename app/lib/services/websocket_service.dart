@@ -32,10 +32,14 @@ class WebSocketNotConnectedException implements Exception {
 /// Connects to /api/v1/conversation/ws with JWT authentication via query parameter.
 /// Implements auto-reconnect with exponential backoff on disconnect (1s, 2s, 4s, max 30s).
 class WebSocketService {
-  WebSocketService({String? host})
-      : _host = host ?? Uri.parse(ApiConfig.wsUrl).authority;
+  WebSocketService({
+    String? host,
+    Duration connectTimeout = const Duration(seconds: 10),
+  })  : _host = host ?? Uri.parse(ApiConfig.wsUrl).authority,
+        _connectTimeout = connectTimeout;
 
   final String _host;
+  final Duration _connectTimeout;
 
   WebSocketChannel? _channel;
   StreamSubscription? _subscription;
@@ -108,17 +112,24 @@ class WebSocketService {
   // --- Private implementation ---
 
   Future<void> _establishConnection() async {
+    WebSocketChannel? pendingChannel;
     try {
       final scheme = ApiConfig.wsUrl.startsWith('wss') ? 'wss' : 'ws';
       final uri = Uri.parse(
         '$scheme://$_host${ApiConfig.wsPath}?token=$_token',
       );
 
-      _channel = WebSocketChannel.connect(uri);
+      pendingChannel = WebSocketChannel.connect(uri);
 
-      // Wait for connection to be ready
-      await _channel!.ready;
+      // Wait for connection to be ready (bounded by connectTimeout, default 10s)
+      await pendingChannel.ready.timeout(_connectTimeout);
 
+      if (!_shouldReconnect) {
+        unawaited(pendingChannel.sink.close().catchError((_) {}));
+        return;
+      }
+
+      _channel = pendingChannel;
       _isConnected = true;
       _reconnectAttempts = 0;
       _emitState(WebSocketConnectionState.connected);
@@ -129,7 +140,11 @@ class WebSocketService {
         onDone: _onDone,
       );
     } catch (e) {
+      _channel = null;
       _isConnected = false;
+      if (pendingChannel != null) {
+        unawaited(pendingChannel.sink.close().catchError((_) {}));
+      }
       _emitState(WebSocketConnectionState.error);
       _scheduleReconnect();
     }
@@ -170,9 +185,9 @@ class WebSocketService {
     _subscription = null;
 
     try {
-      await _channel?.sink.close();
+      await _channel?.sink.close().timeout(const Duration(seconds: 2));
     } catch (_) {
-      // Ignore errors on close
+      // Ignore errors or timeouts on close
     }
     _channel = null;
     _emitState(WebSocketConnectionState.disconnected);

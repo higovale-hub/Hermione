@@ -10,7 +10,7 @@ void main() {
     });
 
     test('retorna inválido para email com mais de 254 caracteres', () {
-      final longEmail = '${'a' * 245}@test.com'; // 254+ chars
+      final longEmail = '${'a' * 246}@test.com'; // 255 chars (> 254)
       final result = CredentialValidator.validateEmail(longEmail);
       expect(result.isValid, isFalse);
       expect(result.errorMessage, 'Email muito longo');

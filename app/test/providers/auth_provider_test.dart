@@ -138,12 +138,20 @@ void main() {
     });
 
     test('checkAuth sets authenticated when token exists', () async {
-      await fakeStorage.write(key: 'auth_token', value: 'existing_token');
+      final futureExp =
+          DateTime.now().add(const Duration(hours: 1)).millisecondsSinceEpoch ~/
+              1000;
+      final header = base64Url.encode(utf8.encode('{"alg":"HS256"}'));
+      final payload =
+          base64Url.encode(utf8.encode(jsonEncode({'exp': futureExp})));
+      final validJwt = '$header.$payload.fake_signature';
+
+      await fakeStorage.write(key: 'Hermione_jwt_token', value: validJwt);
 
       await notifier.checkAuth();
 
       expect(notifier.state.isAuthenticated, true);
-      expect(notifier.state.token, 'existing_token');
+      expect(notifier.state.token, validJwt);
     });
 
     test('checkAuth leaves state unauthenticated when no token', () async {
@@ -166,7 +174,7 @@ void main() {
         },
       );
 
-      await notifier.login(email: 'user@test.com', password: 'pass123');
+      await notifier.login(email: 'user@test.com', password: 'Password123');
 
       expect(notifier.state.isAuthenticated, true);
       expect(notifier.state.token, 'new_token_abc');
@@ -174,7 +182,7 @@ void main() {
       expect(notifier.state.email, 'user@test.com');
 
       // Token should be stored in notifier's storage
-      final storedToken = await fakeStorage.read(key: 'auth_token');
+      final storedToken = await fakeStorage.read(key: 'Hermione_jwt_token');
       expect(storedToken, 'new_token_abc');
     });
 
@@ -191,10 +199,10 @@ void main() {
         },
       );
 
-      await notifier.login(email: 'bad@test.com', password: 'wrong');
+      await notifier.login(email: 'bad@test.com', password: 'WrongPass123');
 
       expect(notifier.state.isAuthenticated, false);
-      expect(notifier.state.error, 'Email ou senha incorretos');
+      expect(notifier.state.error, contains('Credenciais inválidas'));
       expect(notifier.state.isLoading, false);
     });
 
@@ -208,10 +216,10 @@ void main() {
         },
       );
 
-      await notifier.login(email: 'user@test.com', password: 'pass');
+      await notifier.login(email: 'user@test.com', password: 'Password123');
 
       expect(notifier.state.isAuthenticated, false);
-      expect(notifier.state.error, contains('Erro de conexão'));
+      expect(notifier.state.error, contains('Tempo de conexão esgotado'));
       expect(notifier.state.isLoading, false);
     });
 
@@ -228,7 +236,7 @@ void main() {
           );
         },
       );
-      await notifier.login(email: 'user@test.com', password: 'pass');
+      await notifier.login(email: 'user@test.com', password: 'Password123');
       expect(notifier.state.isAuthenticated, true);
 
       // Then logout
@@ -238,7 +246,7 @@ void main() {
       expect(notifier.state.token, null);
 
       // Token should be removed from storage
-      final storedToken = await fakeStorage.read(key: 'auth_token');
+      final storedToken = await fakeStorage.read(key: 'Hermione_jwt_token');
       expect(storedToken, null);
     });
   });

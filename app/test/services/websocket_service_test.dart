@@ -74,8 +74,11 @@ void main() {
 
     test('after 5 consecutive failures, WebSocket emits error state and stops reconnecting',
         () async {
-      // Use unreachable host to force connection failures
-      final service = WebSocketService(host: 'localhost:59999');
+      // Use unreachable host with short connect timeout to force connection failures quickly
+      final service = WebSocketService(
+        host: '127.0.0.1:59999',
+        connectTimeout: const Duration(milliseconds: 500),
+      );
       final states = <WebSocketConnectionState>[];
       final sub = service.connectionState.listen(states.add);
 
@@ -182,6 +185,7 @@ void main() {
       final sub = service.connectionState.listen(states.add);
 
       await service.disconnect();
+      await Future.delayed(Duration.zero);
 
       expect(service.isConnected, isFalse);
       expect(states, contains(WebSocketConnectionState.disconnected));
@@ -196,15 +200,18 @@ void main() {
 
     test('connect with unreachable host emits error/reconnecting state',
         () async {
-      // Use a host that will fail to connect
-      final badService = WebSocketService(host: 'localhost:59999');
+      // Use a host that will fail to connect quickly
+      final badService = WebSocketService(
+        host: '127.0.0.1:59999',
+        connectTimeout: const Duration(milliseconds: 500),
+      );
       final states = <WebSocketConnectionState>[];
       final sub = badService.connectionState.listen(states.add);
 
       await badService.connect('fake-token');
 
       // Give it time to attempt connection and fail
-      await Future.delayed(const Duration(milliseconds: 500));
+      await Future.delayed(const Duration(milliseconds: 200));
 
       // Should not be connected
       expect(badService.isConnected, isFalse);
@@ -221,7 +228,10 @@ void main() {
     });
 
     test('disconnect prevents further reconnection attempts', () async {
-      final badService = WebSocketService(host: 'localhost:59999');
+      final badService = WebSocketService(
+        host: '127.0.0.1:59999',
+        connectTimeout: const Duration(milliseconds: 500),
+      );
       final states = <WebSocketConnectionState>[];
       final sub = badService.connectionState.listen(states.add);
 

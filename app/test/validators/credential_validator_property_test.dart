@@ -61,8 +61,8 @@ void main() {
         'property: emails longer than 254 chars are always rejected as too long',
         iterations: 100,
         body: (random, i) {
-          // Generate email guaranteed to be > 254 chars
-          final localLength = 200 + random.nextInt(50);
+          // Generate email guaranteed to be > 254 chars (244 + 11 = 255+)
+          final localLength = 244 + random.nextInt(50);
           final local = String.fromCharCodes(
             Iterable.generate(
               localLength,

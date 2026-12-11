@@ -45,6 +45,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   Future<void> checkAuth() async {
     try {
       final token = await _secureStorage.read(key: _tokenKey);
+      if (!mounted) return;
 
       if (token == null || token.isEmpty) {
         state = const AuthState(isAuthenticated: false);
@@ -56,6 +57,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       if (expiration == null) {
         // Corrupted token - clear and redirect to login
         await _clearStoredCredentials();
+        if (!mounted) return;
         state = const AuthState(isAuthenticated: false);
         return;
       }
@@ -63,6 +65,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
       if (expiration.isAfter(DateTime.now())) {
         // Token is still valid
         final email = await _secureStorage.read(key: _emailKey);
+        if (!mounted) return;
         state = AuthState(
           isAuthenticated: true,
           token: token,
@@ -71,11 +74,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
       } else {
         // Token is expired - clear and redirect to login
         await _clearStoredCredentials();
+        if (!mounted) return;
         state = const AuthState(isAuthenticated: false);
       }
     } catch (_) {
       // Any error during check: assume unauthenticated
       await _clearStoredCredentials();
+      if (!mounted) return;
       state = const AuthState(isAuthenticated: false);
     }
   }
@@ -106,6 +111,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     state = state.copyWith(isLoading: true, error: null);
     try {
       final token = await _authService.login(email: email, password: password);
+      if (!mounted) return;
       state = AuthState(
         isAuthenticated: true,
         isLoading: false,
@@ -113,11 +119,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
         email: email,
       );
     } on AuthException catch (e) {
+      if (!mounted) return;
       state = state.copyWith(
         isLoading: false,
         error: e.message,
       );
     } catch (e) {
+      if (!mounted) return;
       state = state.copyWith(
         isLoading: false,
         error: 'Erro de conexão. Tente novamente.',
@@ -152,6 +160,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
     try {
       final token =
           await _authService.register(email: email, password: password);
+      if (!mounted) return;
       state = AuthState(
         isAuthenticated: true,
         isLoading: false,
@@ -159,11 +168,13 @@ class AuthNotifier extends StateNotifier<AuthState> {
         email: email,
       );
     } on AuthException catch (e) {
+      if (!mounted) return;
       state = state.copyWith(
         isLoading: false,
         error: e.message,
       );
     } catch (e) {
+      if (!mounted) return;
       state = state.copyWith(
         isLoading: false,
         error: 'Erro de conexão. Tente novamente.',
@@ -176,6 +187,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// Calls AuthService.logout() to clear stored credentials, then resets state.
   Future<void> logout() async {
     await _authService.logout();
+    if (!mounted) return;
     state = const AuthState();
   }
 
@@ -187,6 +199,7 @@ class AuthNotifier extends StateNotifier<AuthState> {
   /// will reject further requests without a valid token).
   Future<void> handleUnauthorized() async {
     await _clearStoredCredentials();
+    if (!mounted) return;
     state = const AuthState(isAuthenticated: false);
   }
 
