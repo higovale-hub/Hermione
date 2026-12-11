@@ -74,6 +74,14 @@ GENERAL_MESSAGES = st.sampled_from([
 PERSON_NAMES = st.sampled_from(["Hugo", "Maria", "João", "Ana", "Pedro"])
 
 
+def _mock_alexa_owner():
+    """Return a mock authenticated owner user for Alexa endpoint tests."""
+    owner = MagicMock()
+    owner.id = "alexa-lambda"
+    owner.role = "owner"
+    return owner
+
+
 def build_intent_request(
     message: str,
     person_name: str | None = None,
@@ -133,8 +141,9 @@ class TestBugConditionContextLoading:
 
         mock_db = AsyncMock()
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=False), \
-             patch("langchain_openai.ChatOpenAI", return_value=mock_llm_instance), \
+        with patch("app.api.alexa.validate_alexa_request", new_callable=AsyncMock, return_value=_mock_alexa_owner()), \
+             patch("app.api.alexa.is_mock_mode", return_value=False), \
+             patch("app.api.alexa.get_alexa_llm", return_value=mock_llm_instance), \
              patch("app.core.context._get_redis", return_value=mock_redis):
 
             from app.api.alexa import alexa_conversation
@@ -193,8 +202,9 @@ class TestBugConditionModeDetection:
 
         mock_db = AsyncMock()
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=False), \
-             patch("langchain_openai.ChatOpenAI", return_value=mock_llm_instance), \
+        with patch("app.api.alexa.validate_alexa_request", new_callable=AsyncMock, return_value=_mock_alexa_owner()), \
+             patch("app.api.alexa.is_mock_mode", return_value=False), \
+             patch("app.api.alexa.get_alexa_llm", return_value=mock_llm_instance), \
              patch("app.core.context._get_redis", return_value=mock_redis):
 
             from app.api.alexa import alexa_conversation
@@ -268,8 +278,9 @@ class TestBugConditionPersonIdentification:
         mock_db = AsyncMock()
         mock_db.execute = AsyncMock(return_value=mock_result)
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=False), \
-             patch("langchain_openai.ChatOpenAI", return_value=mock_llm_instance), \
+        with patch("app.api.alexa.validate_alexa_request", new_callable=AsyncMock, return_value=_mock_alexa_owner()), \
+             patch("app.api.alexa.is_mock_mode", return_value=False), \
+             patch("app.api.alexa.get_alexa_llm", return_value=mock_llm_instance), \
              patch("app.core.context._get_redis", return_value=mock_redis):
 
             from app.api.alexa import alexa_conversation
@@ -322,8 +333,9 @@ class TestBugConditionMaxTokens:
 
         mock_db = AsyncMock()
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=False), \
-             patch("langchain_openai.ChatOpenAI", side_effect=capture_chat_openai), \
+        with patch("app.api.alexa.validate_alexa_request", new_callable=AsyncMock, return_value=_mock_alexa_owner()), \
+             patch("app.api.alexa.is_mock_mode", return_value=False), \
+             patch("app.api.alexa.get_alexa_llm", side_effect=capture_chat_openai), \
              patch("app.core.context._get_redis", return_value=mock_redis):
 
             from app.api.alexa import alexa_conversation
@@ -370,8 +382,9 @@ class TestBugConditionMessageStorage:
 
         mock_db = AsyncMock()
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=False), \
-             patch("langchain_openai.ChatOpenAI", return_value=mock_llm_instance), \
+        with patch("app.api.alexa.validate_alexa_request", new_callable=AsyncMock, return_value=_mock_alexa_owner()), \
+             patch("app.api.alexa.is_mock_mode", return_value=False), \
+             patch("app.api.alexa.get_alexa_llm", return_value=mock_llm_instance), \
              patch("app.core.context._get_redis", return_value=mock_redis), \
              patch("app.core.context._persist_messages_to_db", new_callable=AsyncMock):
 

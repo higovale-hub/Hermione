@@ -84,7 +84,9 @@ class TestEndToEndPipeline:
         async def noop_identity(state):
             return state
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=True), \
+        with patch("app.core.agent.is_mock_mode", return_value=True), \
+             patch("app.core.dev_task.is_mock_mode", return_value=True), \
+             patch("app.core.mock_llm.is_mock_mode_active", return_value=True), \
              patch("app.core.dev_task.get_workspace_path", return_value=workspace), \
              patch("app.core.context.store_context_node", noop_store), \
              patch("app.core.identity.identify_person_node", noop_identity):
@@ -148,7 +150,9 @@ class TestClassificationFallback:
         state = _make_state("Cria um endpoint de notificações")
 
         # Mock: NOT in mock mode (forces LLM path), but LLM raises timeout
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=False), \
+        with patch("app.core.agent.is_mock_mode", return_value=False), \
+             patch("app.core.dev_task.is_mock_mode", return_value=False), \
+             patch("app.core.mock_llm.is_mock_mode_active", return_value=False), \
              patch("app.core.agent._get_llm") as mock_get_llm:
             # Simulate a timeout on the LLM ainvoke call
             mock_llm_instance = AsyncMock()
@@ -169,7 +173,9 @@ class TestClassificationFallback:
         """
         state = _make_state("Implementa autenticação JWT")
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=False), \
+        with patch("app.core.agent.is_mock_mode", return_value=False), \
+             patch("app.core.dev_task.is_mock_mode", return_value=False), \
+             patch("app.core.mock_llm.is_mock_mode_active", return_value=False), \
              patch("app.core.agent._get_llm") as mock_get_llm:
             mock_llm_instance = AsyncMock()
             mock_llm_instance.ainvoke.side_effect = ConnectionError("Failed to connect to API")
@@ -205,7 +211,9 @@ class TestContextPersistence:
 
         state = _make_state("Cria um serviço de autenticação")
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=True), \
+        with patch("app.core.agent.is_mock_mode", return_value=True), \
+             patch("app.core.dev_task.is_mock_mode", return_value=True), \
+             patch("app.core.mock_llm.is_mock_mode_active", return_value=True), \
              patch("app.core.dev_task.get_workspace_path", return_value=workspace):
             result_state = await handle_dev_task_node(state)
 
@@ -233,7 +241,9 @@ class TestContextPersistence:
 
         state = _make_state("Adiciona rota para listar usuários")
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=True), \
+        with patch("app.core.agent.is_mock_mode", return_value=True), \
+             patch("app.core.dev_task.is_mock_mode", return_value=True), \
+             patch("app.core.mock_llm.is_mock_mode_active", return_value=True), \
              patch("app.core.dev_task.get_workspace_path", return_value=workspace):
             result_state = await handle_dev_task_node(state)
 
@@ -270,7 +280,9 @@ class TestTwoMessageFlow:
         # --- First message: create a spec ---
         state1 = _make_state("Cria um endpoint de notificações")
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=True), \
+        with patch("app.core.agent.is_mock_mode", return_value=True), \
+             patch("app.core.dev_task.is_mock_mode", return_value=True), \
+             patch("app.core.mock_llm.is_mock_mode_active", return_value=True), \
              patch("app.core.dev_task.get_workspace_path", return_value=workspace):
             result_state1 = await handle_dev_task_node(state1)
 
@@ -286,7 +298,9 @@ class TestTwoMessageFlow:
             context={"last_spec_created": feature_name},
         )
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=True), \
+        with patch("app.core.agent.is_mock_mode", return_value=True), \
+             patch("app.core.dev_task.is_mock_mode", return_value=True), \
+             patch("app.core.mock_llm.is_mock_mode_active", return_value=True), \
              patch("app.core.dev_task.get_workspace_path", return_value=workspace):
             result_state2 = await handle_dev_task_node(state2)
 
@@ -313,7 +327,9 @@ class TestTwoMessageFlow:
         # The handler should treat it as a fresh dev_task (no last_spec_created in context)
         state = _make_state("Cria um endpoint de notificações e mostra a spec")
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=True), \
+        with patch("app.core.agent.is_mock_mode", return_value=True), \
+             patch("app.core.dev_task.is_mock_mode", return_value=True), \
+             patch("app.core.mock_llm.is_mock_mode_active", return_value=True), \
              patch("app.core.dev_task.get_workspace_path", return_value=workspace):
             result_state = await handle_dev_task_node(state)
 
@@ -333,7 +349,9 @@ class TestTwoMessageFlow:
         # First: create a spec
         state1 = _make_state("Implementa um módulo de cache")
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=True), \
+        with patch("app.core.agent.is_mock_mode", return_value=True), \
+             patch("app.core.dev_task.is_mock_mode", return_value=True), \
+             patch("app.core.mock_llm.is_mock_mode_active", return_value=True), \
              patch("app.core.dev_task.get_workspace_path", return_value=workspace):
             result_state1 = await handle_dev_task_node(state1)
 
@@ -345,7 +363,9 @@ class TestTwoMessageFlow:
             context={"last_spec_created": feature_name},
         )
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=True), \
+        with patch("app.core.agent.is_mock_mode", return_value=True), \
+             patch("app.core.dev_task.is_mock_mode", return_value=True), \
+             patch("app.core.mock_llm.is_mock_mode_active", return_value=True), \
              patch("app.core.dev_task.get_workspace_path", return_value=workspace):
             result_state2 = await handle_dev_task_node(state2)
 

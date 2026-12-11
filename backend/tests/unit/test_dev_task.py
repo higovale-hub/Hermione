@@ -220,7 +220,8 @@ class TestGenerateFeatureName:
     @pytest.mark.asyncio
     async def test_mock_mode_returns_valid_name(self):
         """In mock mode, generates a valid name from user message."""
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=True):
+        with patch("app.core.dev_task.is_mock_mode", return_value=True), \
+             patch("app.core.mock_llm.is_mock_mode_active", return_value=True):
             result = await generate_feature_name("Cria um endpoint de notificações")
             # Result should be sanitized: only a-z, 0-9, hyphens
             assert all(c in "abcdefghijklmnopqrstuvwxyz0123456789-" for c in result)
@@ -232,7 +233,8 @@ class TestGenerateFeatureName:
     @pytest.mark.asyncio
     async def test_mock_mode_various_messages(self):
         """Mock mode handles different Portuguese dev requests."""
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=True):
+        with patch("app.core.dev_task.is_mock_mode", return_value=True), \
+             patch("app.core.mock_llm.is_mock_mode_active", return_value=True):
             messages = [
                 "Implementa autenticação JWT",
                 "Refatora o módulo de pagamentos",
@@ -262,8 +264,8 @@ class TestGenerateFeatureName:
         mock_response = AsyncMock()
         mock_response.content = "notification-endpoint"
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=False):
-            with patch("app.core.dev_task.ChatOpenAI") as mock_llm_class:
+        with patch("app.core.dev_task.is_mock_mode", return_value=False):
+            with patch("app.core.dev_task.get_dev_task_llm") as mock_llm_class:
                 mock_llm_instance = AsyncMock()
                 mock_llm_instance.ainvoke.return_value = mock_response
                 mock_llm_class.return_value = mock_llm_instance
@@ -275,8 +277,8 @@ class TestGenerateFeatureName:
     @pytest.mark.asyncio
     async def test_llm_error_raises_feature_name_error(self):
         """When LLM call fails, raises FeatureNameError."""
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=False):
-            with patch("app.core.dev_task.ChatOpenAI") as mock_llm_class:
+        with patch("app.core.dev_task.is_mock_mode", return_value=False):
+            with patch("app.core.dev_task.get_dev_task_llm") as mock_llm_class:
                 mock_llm_instance = AsyncMock()
                 mock_llm_instance.ainvoke.side_effect = Exception("API Error")
                 mock_llm_class.return_value = mock_llm_instance
@@ -290,8 +292,8 @@ class TestGenerateFeatureName:
         mock_response = AsyncMock()
         mock_response.content = "  Notification--Endpoint!!!  "
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=False):
-            with patch("app.core.dev_task.ChatOpenAI") as mock_llm_class:
+        with patch("app.core.dev_task.is_mock_mode", return_value=False):
+            with patch("app.core.dev_task.get_dev_task_llm") as mock_llm_class:
                 mock_llm_instance = AsyncMock()
                 mock_llm_instance.ainvoke.return_value = mock_response
                 mock_llm_class.return_value = mock_llm_instance
@@ -312,7 +314,8 @@ class TestGenerateSpecs:
         """In mock mode, generates valid specs without LLM calls."""
         from app.core.dev_task import generate_specs, GeneratedSpecs, validate_requirements_md, validate_design_md, validate_tasks_md
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=True):
+        with patch("app.core.dev_task.is_mock_mode", return_value=True), \
+             patch("app.core.mock_llm.is_mock_mode_active", return_value=True):
             result = await generate_specs(
                 "Cria um endpoint de notificações", "notification-endpoint"
             )
@@ -329,7 +332,8 @@ class TestGenerateSpecs:
         """Mock mode output references the feature name."""
         from app.core.dev_task import generate_specs
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=True):
+        with patch("app.core.dev_task.is_mock_mode", return_value=True), \
+             patch("app.core.mock_llm.is_mock_mode_active", return_value=True):
             result = await generate_specs(
                 "Cria um endpoint de notificações", "notification-endpoint"
             )
@@ -383,8 +387,8 @@ class TestGenerateSpecs:
                 mock_resp.content = valid_tasks
             return mock_resp
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=False):
-            with patch("app.core.dev_task.ChatOpenAI") as mock_llm_class:
+        with patch("app.core.dev_task.is_mock_mode", return_value=False):
+            with patch("app.core.dev_task.get_dev_task_llm") as mock_llm_class:
                 mock_llm_instance = AsyncMock()
                 mock_llm_instance.ainvoke.side_effect = mock_ainvoke
                 mock_llm_class.return_value = mock_llm_instance
@@ -444,8 +448,8 @@ class TestGenerateSpecs:
                 mock_resp.content = valid_tasks
             return mock_resp
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=False):
-            with patch("app.core.dev_task.ChatOpenAI") as mock_llm_class:
+        with patch("app.core.dev_task.is_mock_mode", return_value=False):
+            with patch("app.core.dev_task.get_dev_task_llm") as mock_llm_class:
                 mock_llm_instance = AsyncMock()
                 mock_llm_instance.ainvoke.side_effect = mock_ainvoke
                 mock_llm_class.return_value = mock_llm_instance
@@ -467,8 +471,8 @@ class TestGenerateSpecs:
             mock_resp.content = "# Some random text without required sections"
             return mock_resp
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=False):
-            with patch("app.core.dev_task.ChatOpenAI") as mock_llm_class:
+        with patch("app.core.dev_task.is_mock_mode", return_value=False):
+            with patch("app.core.dev_task.get_dev_task_llm") as mock_llm_class:
                 mock_llm_instance = AsyncMock()
                 mock_llm_instance.ainvoke.side_effect = mock_ainvoke
                 mock_llm_class.return_value = mock_llm_instance
@@ -487,8 +491,8 @@ class TestGenerateSpecs:
         async def mock_ainvoke(messages):
             raise Exception("API timeout")
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=False):
-            with patch("app.core.dev_task.ChatOpenAI") as mock_llm_class:
+        with patch("app.core.dev_task.is_mock_mode", return_value=False):
+            with patch("app.core.dev_task.get_dev_task_llm") as mock_llm_class:
                 mock_llm_instance = AsyncMock()
                 mock_llm_instance.ainvoke.side_effect = mock_ainvoke
                 mock_llm_class.return_value = mock_llm_instance
@@ -538,8 +542,8 @@ class TestGenerateSpecs:
                 mock_resp.content = valid_tasks
             return mock_resp
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=False):
-            with patch("app.core.dev_task.ChatOpenAI") as mock_llm_class:
+        with patch("app.core.dev_task.is_mock_mode", return_value=False):
+            with patch("app.core.dev_task.get_dev_task_llm") as mock_llm_class:
                 mock_llm_instance = AsyncMock()
                 mock_llm_instance.ainvoke.side_effect = mock_ainvoke
                 mock_llm_class.return_value = mock_llm_instance
@@ -587,19 +591,18 @@ class TestGenerateSpecs:
                 mock_resp.content = valid_tasks
             return mock_resp
 
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=False):
-            with patch("app.core.dev_task.ChatOpenAI") as mock_llm_class:
+        with patch("app.core.dev_task.is_mock_mode", return_value=False):
+            with patch("app.core.dev_task.get_dev_task_llm") as mock_llm_class:
                 mock_llm_instance = AsyncMock()
                 mock_llm_instance.ainvoke.side_effect = mock_ainvoke
                 mock_llm_class.return_value = mock_llm_instance
 
                 await generate_specs("Cria algo", "test-feature")
 
-                # Verify ChatOpenAI was called with request_timeout=30
+                # Verify get_dev_task_llm was called with temperature=0.7 and max_tokens=4000
                 call_kwargs = mock_llm_class.call_args_list[0][1]
-                assert call_kwargs["request_timeout"] == 30
-                assert call_kwargs["model"] == "gpt-4o-mini"
                 assert call_kwargs["temperature"] == 0.7
+                assert call_kwargs["max_tokens"] == 4000
 
 
 class TestFollowUpDetection:

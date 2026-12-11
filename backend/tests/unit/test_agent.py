@@ -482,7 +482,7 @@ class TestHandleIotCommandNode:
         assert result["response"] == IOT_ERROR_EXTRACTION
 
     @pytest.mark.asyncio
-    @patch("app.core.agent.ChatOpenAI")
+    @patch("app.core.agent.get_llm")
     async def test_successful_turn_on_extraction(self, mock_chat_class):
         """Successful extraction of a turn_on command."""
         mock_llm = AsyncMock()
@@ -503,7 +503,7 @@ class TestHandleIotCommandNode:
         }
 
     @pytest.mark.asyncio
-    @patch("app.core.agent.ChatOpenAI")
+    @patch("app.core.agent.get_llm")
     async def test_successful_turn_off_extraction(self, mock_chat_class):
         """Successful extraction of a turn_off command."""
         mock_llm = AsyncMock()
@@ -519,7 +519,7 @@ class TestHandleIotCommandNode:
         assert "ventilador_quarto" in result["response"]
 
     @pytest.mark.asyncio
-    @patch("app.core.agent.ChatOpenAI")
+    @patch("app.core.agent.get_llm")
     async def test_successful_set_brightness_extraction(self, mock_chat_class):
         """Successful extraction of a set_brightness command with params."""
         mock_llm = AsyncMock()
@@ -536,7 +536,7 @@ class TestHandleIotCommandNode:
         assert result["context"]["last_iot_command"]["params"]["brightness"] == 50
 
     @pytest.mark.asyncio
-    @patch("app.core.agent.ChatOpenAI")
+    @patch("app.core.agent.get_llm")
     async def test_successful_status_extraction(self, mock_chat_class):
         """Successful extraction of a status command."""
         mock_llm = AsyncMock()
@@ -552,7 +552,7 @@ class TestHandleIotCommandNode:
         assert "lampada_cozinha" in result["response"]
 
     @pytest.mark.asyncio
-    @patch("app.core.agent.ChatOpenAI")
+    @patch("app.core.agent.get_llm")
     async def test_llm_returns_null_fields_error(self, mock_chat_class):
         """When LLM returns null device_id/action, returns extraction error."""
         mock_llm = AsyncMock()
@@ -567,7 +567,7 @@ class TestHandleIotCommandNode:
         assert result["response"] == IOT_ERROR_EXTRACTION
 
     @pytest.mark.asyncio
-    @patch("app.core.agent.ChatOpenAI")
+    @patch("app.core.agent.get_llm")
     async def test_llm_error_returns_extraction_error(self, mock_chat_class):
         """When LLM raises an exception, returns extraction error."""
         mock_llm = AsyncMock()
@@ -580,7 +580,7 @@ class TestHandleIotCommandNode:
         assert result["response"] == IOT_ERROR_EXTRACTION
 
     @pytest.mark.asyncio
-    @patch("app.core.agent.ChatOpenAI")
+    @patch("app.core.agent.get_llm")
     async def test_llm_returns_invalid_json_error(self, mock_chat_class):
         """When LLM returns non-JSON text, returns extraction error."""
         mock_llm = AsyncMock()
@@ -595,7 +595,7 @@ class TestHandleIotCommandNode:
         assert result["response"] == IOT_ERROR_EXTRACTION
 
     @pytest.mark.asyncio
-    @patch("app.core.agent.ChatOpenAI")
+    @patch("app.core.agent.get_llm")
     async def test_stores_command_in_context(self, mock_chat_class):
         """Successful command is stored in state context for later MQTT dispatch."""
         mock_llm = AsyncMock()
@@ -614,7 +614,7 @@ class TestHandleIotCommandNode:
         assert cmd["params"] == {}
 
     @pytest.mark.asyncio
-    @patch("app.core.agent.ChatOpenAI")
+    @patch("app.core.agent.get_llm")
     async def test_response_is_in_portuguese(self, mock_chat_class):
         """All response messages are in Portuguese."""
         mock_llm = AsyncMock()
@@ -630,7 +630,7 @@ class TestHandleIotCommandNode:
         assert "Pronto" in result["response"]
 
     @pytest.mark.asyncio
-    @patch("app.core.agent.ChatOpenAI")
+    @patch("app.core.agent.get_llm")
     async def test_uses_latest_message_for_extraction(self, mock_chat_class):
         """The node uses the latest message for command extraction."""
         mock_llm = AsyncMock()

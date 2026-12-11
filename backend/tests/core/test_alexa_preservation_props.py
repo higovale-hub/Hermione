@@ -77,6 +77,16 @@ EMPTY_MESSAGES = st.one_of(
 # HELPER: Create FastAPI TestClient request
 # ============================================================
 
+@pytest.fixture(autouse=True)
+def _mock_alexa_owner_auth():
+    """Authenticate Alexa requests as owner in preservation property tests."""
+    owner = MagicMock()
+    owner.id = "alexa-lambda"
+    owner.role = "owner"
+    with patch("app.api.alexa.validate_alexa_request", new_callable=AsyncMock, return_value=owner):
+        yield
+
+
 def _get_test_client():
     """Create a FastAPI TestClient for the Alexa router."""
     from fastapi import FastAPI
@@ -365,7 +375,7 @@ class TestPreservationMockMode:
             payload["person_name"] = person_name
 
         # Patch mock mode to be active and track calls
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=True) as mock_active, \
+        with patch("app.api.alexa.is_mock_mode", return_value=True) as mock_active, \
              patch("app.core.mock_llm.mock_process_message", return_value=("Mock response text", "nerd")) as mock_process:
 
             response = client.post("/api/v1/alexa/conversation", json=payload)
@@ -426,9 +436,9 @@ class TestPreservationTimeout:
         if person_name is not None:
             payload["person_name"] = person_name
 
-        # Mock: mock mode inactive, ChatOpenAI.ainvoke raises TimeoutError
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=False), \
-             patch("langchain_openai.ChatOpenAI") as mock_llm_class:
+        # Mock: mock mode inactive, LLM ainvoke raises TimeoutError
+        with patch("app.api.alexa.is_mock_mode", return_value=False), \
+             patch("app.api.alexa.get_alexa_llm") as mock_llm_class:
 
             mock_instance = MagicMock()
             mock_instance.ainvoke = AsyncMock(side_effect=asyncio.TimeoutError())
@@ -500,8 +510,8 @@ class TestPreservationExceptionHandling:
             payload["person_name"] = person_name
 
         # Mock: mock mode inactive, raise exception during LLM processing
-        with patch("app.core.mock_llm.is_mock_mode_active", return_value=False), \
-             patch("langchain_openai.ChatOpenAI") as mock_llm_class:
+        with patch("app.api.alexa.is_mock_mode", return_value=False), \
+             patch("app.api.alexa.get_alexa_llm") as mock_llm_class:
 
             mock_instance = MagicMock()
             mock_instance.ainvoke = AsyncMock(side_effect=Exception(error_msg))

@@ -14,9 +14,8 @@ from unittest.mock import patch
 
 from app.core.agent import classify_intent_node, AgentState, DEV_TASK_KEYWORDS
 
-# Patch target: is_mock_mode_active is imported inside classify_intent_node
-# from app.core.mock_llm, so we patch it at its source module.
-MOCK_MODE_PATCH = "app.core.mock_llm.is_mock_mode_active"
+# Patch target: is_mock_mode is imported in app.core.agent from llm_provider.
+MOCK_MODE_PATCH = "app.core.agent.is_mock_mode"
 
 
 # ============================================================

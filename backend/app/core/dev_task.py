@@ -221,8 +221,6 @@ async def generate_feature_name(user_message: str) -> str:
     Raises:
         FeatureNameError: If name generation fails after retries.
     """
-    from app.core.mock_llm import is_mock_mode_active
-
     if not user_message or not user_message.strip():
         raise FeatureNameError("Mensagem vazia não pode gerar nome de feature.")
 
@@ -692,10 +690,8 @@ async def generate_specs(user_message: str, feature_name: str) -> GeneratedSpecs
     Raises:
         SpecGenerationError: If generation fails after retry.
     """
-    from app.core.mock_llm import is_mock_mode_active
-
     # Check mock mode first - delegate to mock generation
-    if is_mock_mode_active():
+    if is_mock_mode():
         return await _generate_specs_mock(user_message, feature_name)
 
     # Define file generation configs: (prompt, validator, file_label)

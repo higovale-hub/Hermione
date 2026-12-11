@@ -357,4 +357,5 @@ class TestAgentResponse:
             "content": "Test",
             "conversation_id": "id-1",
             "intent": "iot_command",
+            "personality_mode": None,
         }

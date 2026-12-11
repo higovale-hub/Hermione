@@ -264,26 +264,43 @@ async def test_lifespan_connects_and_disconnects_mqtt():
     """Lifespan context manager connects MQTT on startup and disconnects on shutdown."""
     mock_manager = MagicMock()
     mock_manager._connected = True
+    mock_manager.load_persisted_devices = AsyncMock(return_value=0)
     mock_manager.connect = AsyncMock()
     mock_manager.disconnect = AsyncMock()
 
+    mock_scheduler = MagicMock()
+    mock_scheduler.start = AsyncMock()
+    mock_scheduler.stop = AsyncMock()
+
     mock_voice = MagicMock()
+    mock_eng = MagicMock()
+    mock_conn = AsyncMock()
+    mock_conn.run_sync = AsyncMock()
+    mock_cm = AsyncMock()
+    mock_cm.__aenter__ = AsyncMock(return_value=mock_conn)
+    mock_cm.__aexit__ = AsyncMock(return_value=False)
+    mock_eng.begin = MagicMock(return_value=mock_cm)
 
     with (
+        patch("app.main.engine", mock_eng),
         patch("app.main.MQTTManager", return_value=mock_manager),
+        patch("app.main.RoutineScheduler", return_value=mock_scheduler),
         patch("app.main.VoiceEngine", return_value=mock_voice),
         patch("app.main.set_mqtt_manager") as mock_set_mqtt,
         patch("app.main.set_voice_engine") as mock_set_voice,
     ):
         async with lifespan(app):
-            # During startup, connect should have been called
+            # During startup, persisted devices are loaded and connect is called
+            mock_manager.load_persisted_devices.assert_called_once()
             mock_manager.connect.assert_called_once()
+            mock_scheduler.start.assert_called_once()
             # MQTT manager should be registered via set_mqtt_manager
             mock_set_mqtt.assert_called_once_with(mock_manager)
             # VoiceEngine should be registered
             mock_set_voice.assert_called_once_with(mock_voice)
 
-        # After shutdown, disconnect should be called
+        # After shutdown, scheduler stops and MQTT disconnects
+        mock_scheduler.stop.assert_called_once()
         mock_manager.disconnect.assert_called_once()
 
 
@@ -292,13 +309,27 @@ async def test_lifespan_handles_mqtt_connect_failure():
     """Lifespan does not crash if MQTT connect fails - stores manager for health reporting."""
     mock_manager = MagicMock()
     mock_manager._connected = False
+    mock_manager.load_persisted_devices = AsyncMock(return_value=0)
     mock_manager.connect = AsyncMock(side_effect=Exception("MQTT broker unreachable"))
     mock_manager.disconnect = AsyncMock()
 
+    mock_scheduler = MagicMock()
+    mock_scheduler.start = AsyncMock()
+    mock_scheduler.stop = AsyncMock()
+
     mock_voice = MagicMock()
+    mock_eng = MagicMock()
+    mock_conn = AsyncMock()
+    mock_conn.run_sync = AsyncMock()
+    mock_cm = AsyncMock()
+    mock_cm.__aenter__ = AsyncMock(return_value=mock_conn)
+    mock_cm.__aexit__ = AsyncMock(return_value=False)
+    mock_eng.begin = MagicMock(return_value=mock_cm)
 
     with (
+        patch("app.main.engine", mock_eng),
         patch("app.main.MQTTManager", return_value=mock_manager),
+        patch("app.main.RoutineScheduler", return_value=mock_scheduler),
         patch("app.main.VoiceEngine", return_value=mock_voice),
         patch("app.main.set_mqtt_manager"),
         patch("app.main.set_voice_engine"),
@@ -307,5 +338,6 @@ async def test_lifespan_handles_mqtt_connect_failure():
         async with lifespan(app):
             pass
 
-        # Disconnect is still called during shutdown
+        # Scheduler stops and disconnect is still called during shutdown
+        mock_scheduler.stop.assert_called_once()
         mock_manager.disconnect.assert_called_once()

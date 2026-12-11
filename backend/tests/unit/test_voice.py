@@ -116,112 +116,107 @@ class TestSpeechToText:
 
 
 class TestTextToSpeech:
-    """Tests for VoiceEngine.text_to_speech (ElevenLabs TTS)."""
+    """Tests for VoiceEngine.text_to_speech (OpenAI TTS)."""
 
     @pytest.mark.asyncio
     async def test_returns_audio_bytes(self):
         """Verifica que text_to_speech retorna bytes de áudio."""
-        engine = VoiceEngine(
-            openai_api_key="test-key",
-            elevenlabs_api_key="eleven-test-key",
-            voice_id="voice-123",
-        )
-
+        engine = VoiceEngine(openai_api_key="test-key")
         fake_audio = b"\xff\xfb\x90\x00" * 100  # Fake MP3 bytes
 
         mock_response = MagicMock()
         mock_response.content = fake_audio
 
-        with patch.object(engine._openai_client.audio.speech, "create", new_callable=AsyncMock, return_value=mock_response):
+        with patch.object(
+            engine._openai_client.audio.speech,
+            "create",
+            new_callable=AsyncMock,
+            return_value=mock_response,
+        ):
             result = await engine.text_to_speech("Olá mundo")
 
             assert isinstance(result, bytes)
             assert result == fake_audio
 
     @pytest.mark.asyncio
-    async def test_calls_elevenlabs_with_correct_url(self):
-        """Verifica que a URL correta do ElevenLabs é usada."""
-        voice_id = "my-voice-id"
-        engine = VoiceEngine(
-            openai_api_key="test-key",
-            elevenlabs_api_key="eleven-key",
-            voice_id=voice_id,
-        )
+    async def test_calls_openai_tts_with_default_voice(self):
+        """Verifica que o modelo tts-1, voz shimmer e formato mp3 são usados por padrão."""
+        engine = VoiceEngine(openai_api_key="test-key")
 
         mock_response = MagicMock()
         mock_response.content = b"audio"
-        mock_response.raise_for_status = MagicMock()
 
-        with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=mock_response) as mock_post:
-            await engine.text_to_speech("Teste")
-
-            call_args = mock_post.call_args
-            url = call_args.args[0] if call_args.args else call_args.kwargs.get("url", "")
-            assert f"/v1/text-to-speech/{voice_id}" in url
-
-    @pytest.mark.asyncio
-    async def test_sends_correct_payload(self):
-        """Verifica que o payload enviado ao ElevenLabs tem as configurações corretas."""
-        engine = VoiceEngine(
-            openai_api_key="test-key",
-            elevenlabs_api_key="eleven-key",
-            voice_id="voice-123",
-        )
-
-        mock_response = MagicMock()
-        mock_response.content = b"audio"
-        mock_response.raise_for_status = MagicMock()
-
-        with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=mock_response) as mock_post:
+        with patch.object(
+            engine._openai_client.audio.speech,
+            "create",
+            new_callable=AsyncMock,
+            return_value=mock_response,
+        ) as mock_create:
             await engine.text_to_speech("Bom dia")
 
-            call_kwargs = mock_post.call_args.kwargs
-            payload = call_kwargs["json"]
-
-            assert payload["text"] == "Bom dia"
-            assert payload["model_id"] == "eleven_multilingual_v2"
-            assert payload["voice_settings"]["stability"] == 0.5
-            assert payload["voice_settings"]["similarity_boost"] == 0.75
+            mock_create.assert_awaited_once_with(
+                model="tts-1",
+                voice="shimmer",
+                input="Bom dia",
+                speed=1.0,
+                response_format="mp3",
+            )
 
     @pytest.mark.asyncio
-    async def test_sends_api_key_in_headers(self):
-        """Verifica que a API key do ElevenLabs é enviada no header."""
-        api_key = "my-secret-eleven-key"
-        engine = VoiceEngine(
-            openai_api_key="test-key",
-            elevenlabs_api_key=api_key,
-            voice_id="voice-123",
-        )
+    async def test_adapts_voice_for_scientist_mode(self):
+        """Verifica que o modo scientist seleciona a voz alloy."""
+        engine = VoiceEngine(openai_api_key="test-key")
 
         mock_response = MagicMock()
         mock_response.content = b"audio"
-        mock_response.raise_for_status = MagicMock()
 
-        with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=mock_response) as mock_post:
-            await engine.text_to_speech("Teste")
+        with patch.object(
+            engine._openai_client.audio.speech,
+            "create",
+            new_callable=AsyncMock,
+            return_value=mock_response,
+        ) as mock_create:
+            await engine.text_to_speech("Explicação técnica", voice_settings={"mode": "scientist"})
 
-            call_kwargs = mock_post.call_args.kwargs
-            headers = call_kwargs["headers"]
-            assert headers["xi-api-key"] == api_key
+            call_kwargs = mock_create.call_args.kwargs
+            assert call_kwargs["voice"] == "alloy"
 
     @pytest.mark.asyncio
-    async def test_raises_on_http_error(self):
-        """Verifica que erros HTTP são propagados."""
-        engine = VoiceEngine(
-            openai_api_key="test-key",
-            elevenlabs_api_key="eleven-key",
-            voice_id="voice-123",
-        )
+    async def test_supports_custom_voice_and_speed(self):
+        """Verifica que voice e speed customizados em voice_settings são respeitados."""
+        engine = VoiceEngine(openai_api_key="test-key")
 
         mock_response = MagicMock()
-        mock_response.raise_for_status.side_effect = httpx.HTTPStatusError(
-            "Server Error",
-            request=MagicMock(),
-            response=MagicMock(status_code=500),
-        )
+        mock_response.content = b"audio"
 
-        with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=mock_response):
-            with pytest.raises(httpx.HTTPStatusError):
+        with patch.object(
+            engine._openai_client.audio.speech,
+            "create",
+            new_callable=AsyncMock,
+            return_value=mock_response,
+        ) as mock_create:
+            await engine.text_to_speech("Teste", voice_settings={"voice": "nova", "speed": 1.15})
+
+            call_kwargs = mock_create.call_args.kwargs
+            assert call_kwargs["voice"] == "nova"
+            assert call_kwargs["speed"] == 1.15
+
+    @pytest.mark.asyncio
+    async def test_raises_on_api_error(self):
+        """Verifica que erros da API OpenAI são propagados."""
+        engine = VoiceEngine(openai_api_key="test-key")
+
+        with patch.object(
+            engine._openai_client.audio.speech,
+            "create",
+            new_callable=AsyncMock,
+            side_effect=openai.APIError(
+                message="Server Error",
+                request=MagicMock(),
+                body=None,
+            ),
+        ):
+            with pytest.raises(openai.APIError):
                 await engine.text_to_speech("Teste")
 
 
@@ -457,85 +452,75 @@ class TestSafeTextToSpeech:
     @pytest.mark.asyncio
     async def test_returns_bytes_on_success(self):
         """Verifica que retorna bytes de áudio quando a API funciona."""
-        engine = VoiceEngine(
-            openai_api_key="test-key",
-            elevenlabs_api_key="eleven-key",
-            voice_id="voice-123",
-        )
-
+        engine = VoiceEngine(openai_api_key="test-key")
         fake_audio = b"\xff\xfb\x90\x00" * 100
 
         mock_response = MagicMock()
         mock_response.content = fake_audio
-        mock_response.raise_for_status = MagicMock()
 
-        with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=mock_response):
+        with patch.object(
+            engine._openai_client.audio.speech,
+            "create",
+            new_callable=AsyncMock,
+            return_value=mock_response,
+        ):
             result = await engine.safe_text_to_speech("Olá mundo")
 
             assert isinstance(result, bytes)
             assert result == fake_audio
 
     @pytest.mark.asyncio
-    async def test_returns_voice_error_on_http_429(self):
-        """Verifica que retorna VoiceError com fallback text_only em caso de HTTP 429."""
-        engine = VoiceEngine(
-            openai_api_key="test-key",
-            elevenlabs_api_key="eleven-key",
-            voice_id="voice-123",
-        )
+    async def test_returns_voice_error_on_rate_limit(self):
+        """Verifica que retorna VoiceError com fallback text_only em caso de RateLimitError."""
+        engine = VoiceEngine(openai_api_key="test-key")
 
-        mock_response = MagicMock()
-        mock_response.status_code = 429
-        mock_response.raise_for_status.side_effect = httpx.HTTPStatusError(
-            "Rate limit",
-            request=MagicMock(),
-            response=mock_response,
-        )
-
-        with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=mock_response):
+        with patch.object(
+            engine._openai_client.audio.speech,
+            "create",
+            new_callable=AsyncMock,
+            side_effect=openai.RateLimitError(
+                message="Rate limit exceeded",
+                response=MagicMock(status_code=429),
+                body=None,
+            ),
+        ):
             result = await engine.safe_text_to_speech("Teste")
 
             assert isinstance(result, VoiceError)
             assert result.error == "tts_rate_limit"
             assert result.details["fallback"] == "text_only"
-            assert result.details["status_code"] == 429
+            assert result.details["type"] == "rate_limit"
 
     @pytest.mark.asyncio
-    async def test_returns_voice_error_on_http_500(self):
-        """Verifica que retorna VoiceError com fallback text_only em caso de HTTP 500."""
-        engine = VoiceEngine(
-            openai_api_key="test-key",
-            elevenlabs_api_key="eleven-key",
-            voice_id="voice-123",
-        )
+    async def test_returns_voice_error_on_api_error(self):
+        """Verifica que retorna VoiceError com fallback text_only em caso de APIError."""
+        engine = VoiceEngine(openai_api_key="test-key")
 
-        mock_response = MagicMock()
-        mock_response.status_code = 500
-        mock_response.raise_for_status.side_effect = httpx.HTTPStatusError(
-            "Server Error",
-            request=MagicMock(),
-            response=mock_response,
-        )
-
-        with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=mock_response):
+        with patch.object(
+            engine._openai_client.audio.speech,
+            "create",
+            new_callable=AsyncMock,
+            side_effect=openai.APIError(
+                message="Server Error",
+                request=MagicMock(),
+                body=None,
+            ),
+        ):
             result = await engine.safe_text_to_speech("Teste")
 
             assert isinstance(result, VoiceError)
-            assert result.error == "tts_http_error"
+            assert result.error == "tts_api_error"
             assert result.details["fallback"] == "text_only"
-            assert result.details["status_code"] == 500
+            assert result.details["type"] == "api_error"
 
     @pytest.mark.asyncio
     async def test_returns_voice_error_on_timeout(self):
         """Verifica que retorna VoiceError com fallback text_only em caso de timeout."""
-        engine = VoiceEngine(
-            openai_api_key="test-key",
-            elevenlabs_api_key="eleven-key",
-            voice_id="voice-123",
-        )
+        engine = VoiceEngine(openai_api_key="test-key")
 
-        with patch(
-            "httpx.AsyncClient.post",
+        with patch.object(
+            engine._openai_client.audio.speech,
+            "create",
             new_callable=AsyncMock,
             side_effect=httpx.TimeoutException("Request timed out"),
         ):
@@ -549,14 +534,11 @@ class TestSafeTextToSpeech:
     @pytest.mark.asyncio
     async def test_returns_voice_error_on_connection_error(self):
         """Verifica que retorna VoiceError com fallback text_only em caso de erro de conexão."""
-        engine = VoiceEngine(
-            openai_api_key="test-key",
-            elevenlabs_api_key="eleven-key",
-            voice_id="voice-123",
-        )
+        engine = VoiceEngine(openai_api_key="test-key")
 
-        with patch(
-            "httpx.AsyncClient.post",
+        with patch.object(
+            engine._openai_client.audio.speech,
+            "create",
             new_callable=AsyncMock,
             side_effect=httpx.ConnectError("Connection refused"),
         ):
@@ -570,14 +552,11 @@ class TestSafeTextToSpeech:
     @pytest.mark.asyncio
     async def test_returns_voice_error_on_unexpected_exception(self):
         """Verifica que retorna VoiceError com fallback text_only em caso de exceção inesperada."""
-        engine = VoiceEngine(
-            openai_api_key="test-key",
-            elevenlabs_api_key="eleven-key",
-            voice_id="voice-123",
-        )
+        engine = VoiceEngine(openai_api_key="test-key")
 
-        with patch(
-            "httpx.AsyncClient.post",
+        with patch.object(
+            engine._openai_client.audio.speech,
+            "create",
             new_callable=AsyncMock,
             side_effect=RuntimeError("Something unexpected"),
         ):
@@ -591,11 +570,7 @@ class TestSafeTextToSpeech:
     @pytest.mark.asyncio
     async def test_error_message_is_non_empty(self):
         """Verifica que todas as mensagens de erro são não-vazias (Property 10 validation)."""
-        engine = VoiceEngine(
-            openai_api_key="test-key",
-            elevenlabs_api_key="eleven-key",
-            voice_id="voice-123",
-        )
+        engine = VoiceEngine(openai_api_key="test-key")
 
         errors = [
             httpx.TimeoutException("timeout"),
@@ -604,8 +579,9 @@ class TestSafeTextToSpeech:
         ]
 
         for error in errors:
-            with patch(
-                "httpx.AsyncClient.post",
+            with patch.object(
+                engine._openai_client.audio.speech,
+                "create",
                 new_callable=AsyncMock,
                 side_effect=error,
             ):

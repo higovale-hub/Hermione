@@ -17,72 +17,85 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # Add metadata columns to conversations and messages
-    op.add_column(
-        "conversations",
-        sa.Column("last_personality_mode", sa.String(20), nullable=True),
-    )
-    op.add_column(
-        "messages",
-        sa.Column("intent", sa.String(50), nullable=True),
-    )
-    op.add_column(
-        "messages",
-        sa.Column("personality_mode", sa.String(20), nullable=True),
-    )
+    bind = op.get_bind()
+    inspector = sa.inspect(bind)
+    existing_tables = set(inspector.get_table_names())
 
-    # Create routines table
-    op.create_table(
-        "routines",
-        sa.Column("id", sa.UUID(), primary_key=True, nullable=False),
-        sa.Column(
-            "user_id",
-            sa.UUID(),
-            sa.ForeignKey("users.id", ondelete="CASCADE"),
-            nullable=False,
-        ),
-        sa.Column("name", sa.String(64), nullable=False),
-        sa.Column("trigger", sa.JSON(), nullable=False),
-        sa.Column("actions", sa.JSON(), nullable=False),
-        sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("true")),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-    )
-    op.create_index("ix_routines_user_id", "routines", ["user_id"])
+    # Add metadata columns to conversations and messages (idempotent)
+    conv_cols = {c["name"] for c in inspector.get_columns("conversations")}
+    if "last_personality_mode" not in conv_cols:
+        op.add_column(
+            "conversations",
+            sa.Column("last_personality_mode", sa.String(20), nullable=True),
+        )
 
-    # Create push_tokens table
-    op.create_table(
-        "push_tokens",
-        sa.Column("id", sa.UUID(), primary_key=True, nullable=False),
-        sa.Column(
-            "user_id",
-            sa.UUID(),
-            sa.ForeignKey("users.id", ondelete="CASCADE"),
-            nullable=False,
-        ),
-        sa.Column("token", sa.String(512), nullable=False),
-        sa.Column("platform", sa.String(20), nullable=False, server_default="unknown"),
-        sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-        sa.UniqueConstraint("user_id", "token", name="uq_push_tokens_user_token"),
-    )
-    op.create_index("ix_push_tokens_user_id", "push_tokens", ["user_id"])
+    msg_cols = {c["name"] for c in inspector.get_columns("messages")}
+    if "intent" not in msg_cols:
+        op.add_column(
+            "messages",
+            sa.Column("intent", sa.String(50), nullable=True),
+        )
+    if "personality_mode" not in msg_cols:
+        op.add_column(
+            "messages",
+            sa.Column("personality_mode", sa.String(20), nullable=True),
+        )
 
-    # Create notification_preferences table
-    op.create_table(
-        "notification_preferences",
-        sa.Column("id", sa.UUID(), primary_key=True, nullable=False),
-        sa.Column(
-            "user_id",
-            sa.UUID(),
-            sa.ForeignKey("users.id", ondelete="CASCADE"),
-            nullable=False,
-            unique=True,
-        ),
-        sa.Column("enabled", sa.JSON(), nullable=False),
-        sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
-    )
-    op.create_index("ix_notification_preferences_user_id", "notification_preferences", ["user_id"])
+    # Create routines table if not already created by create_all
+    if "routines" not in existing_tables:
+        op.create_table(
+            "routines",
+            sa.Column("id", sa.UUID(), primary_key=True, nullable=False),
+            sa.Column(
+                "user_id",
+                sa.UUID(),
+                sa.ForeignKey("users.id", ondelete="CASCADE"),
+                nullable=False,
+            ),
+            sa.Column("name", sa.String(64), nullable=False),
+            sa.Column("trigger", sa.JSON(), nullable=False),
+            sa.Column("actions", sa.JSON(), nullable=False),
+            sa.Column("is_active", sa.Boolean(), nullable=False, server_default=sa.text("true")),
+            sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+            sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        )
+        op.create_index("ix_routines_user_id", "routines", ["user_id"])
+
+    # Create push_tokens table if not already created by create_all
+    if "push_tokens" not in existing_tables:
+        op.create_table(
+            "push_tokens",
+            sa.Column("id", sa.UUID(), primary_key=True, nullable=False),
+            sa.Column(
+                "user_id",
+                sa.UUID(),
+                sa.ForeignKey("users.id", ondelete="CASCADE"),
+                nullable=False,
+            ),
+            sa.Column("token", sa.String(512), nullable=False),
+            sa.Column("platform", sa.String(20), nullable=False, server_default="unknown"),
+            sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+            sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+            sa.UniqueConstraint("user_id", "token", name="uq_push_tokens_user_token"),
+        )
+        op.create_index("ix_push_tokens_user_id", "push_tokens", ["user_id"])
+
+    # Create notification_preferences table if not already created by create_all
+    if "notification_preferences" not in existing_tables:
+        op.create_table(
+            "notification_preferences",
+            sa.Column("id", sa.UUID(), primary_key=True, nullable=False),
+            sa.Column(
+                "user_id",
+                sa.UUID(),
+                sa.ForeignKey("users.id", ondelete="CASCADE"),
+                nullable=False,
+                unique=True,
+            ),
+            sa.Column("enabled", sa.JSON(), nullable=False),
+            sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
+        )
+        op.create_index("ix_notification_preferences_user_id", "notification_preferences", ["user_id"])
 
 
 def downgrade() -> None:
