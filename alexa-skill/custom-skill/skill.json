@@ -1,0 +1,53 @@
+{
+  "manifest": {
+    "publishingInformation": {
+      "locales": {
+        "pt-BR": {
+          "summary": "Hermione - Sua assistente virtual inteligente para casa conectada.",
+          "examplePhrases": [
+            "Alexa, fala com a Hermione",
+            "Alexa, pede à Hermione para ligar a luz",
+            "Alexa, pergunta à Hermione qual a previsão do tempo"
+          ],
+          "keywords": [
+            "hermione",
+            "assistente",
+            "casa inteligente",
+            "IoT",
+            "automação"
+          ],
+          "name": "Hermione",
+          "description": "Hermione é sua assistente virtual inteligente. Converse naturalmente, controle dispositivos da casa, peça informações e muito mais. Basta dizer 'Alexa, fala com a Hermione' para começar."
+        }
+      },
+      "isAvailableWorldwide": false,
+      "testingInstructions": "Diga 'Alexa, fala com a Hermione' para iniciar uma conversa.",
+      "category": "SMART_HOME_MANAGEMENT",
+      "distributionCountries": [
+        "BR"
+      ]
+    },
+    "apis": {
+      "custom": {
+        "endpoint": {
+          "sourceDir": "lambda/custom"
+        },
+        "interfaces": []
+      }
+    },
+    "manifestVersion": "1.0",
+    "privacyAndCompliance": {
+      "locales": {
+        "pt-BR": {
+          "privacyPolicyUrl": "",
+          "termsOfUseUrl": ""
+        }
+      },
+      "allowsPurchases": false,
+      "usesPersonalInfo": false,
+      "isChildDirected": false,
+      "isExportCompliant": true,
+      "containsAds": false
+    }
+  }
+}

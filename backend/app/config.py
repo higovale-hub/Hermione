@@ -1,0 +1,119 @@
+"""Configurações da aplicação."""
+
+import logging
+import secrets
+
+from pydantic_settings import BaseSettings
+
+logger = logging.getLogger(__name__)
+
+
+class Settings(BaseSettings):
+    # App
+    app_name: str = "Hermione"
+    debug: bool = False
+    environment: str = "development"
+
+    # Database
+    database_url: str = "postgresql+asyncpg://user:pass@localhost:5432/hermione"
+
+    # Redis
+    redis_url: str = "redis://localhost:6379"
+
+    # MQTT
+    mqtt_broker_host: str = "localhost"
+    mqtt_broker_port: int = 1883
+    mqtt_username: str = ""
+    mqtt_password: str = ""
+
+    # LLM Provider (ollama, openai, or auto)
+    llm_provider: str = "ollama"
+
+    # OpenAI
+    openai_api_key: str = ""
+    anthropic_api_key: str = ""
+
+    # Ollama (Local LLaMA)
+    ollama_base_url: str = "http://ollama:11434"
+    ollama_model: str = "llama3.1:8b"
+    ollama_model_intent: str = ""
+    ollama_model_conversation: str = ""
+    ollama_model_learning: str = ""
+    ollama_model_mode: str = ""
+
+    # Voice
+    elevenlabs_api_key: str = ""
+    elevenlabs_voice_id: str = ""
+
+    # Security
+    jwt_secret: str = "change-me-in-production"
+    jwt_algorithm: str = "HS256"
+    jwt_access_expiration_minutes: int = 15
+    jwt_refresh_expiration_days: int = 7
+
+    # Registration
+    registration_enabled: bool = False
+
+    # Rate Limiting
+    login_rate_limit_max: int = 5
+    login_rate_limit_window_minutes: int = 15
+
+    # Alexa
+    alexa_skill_id: str = ""
+    alexa_client_id: str = ""
+    alexa_client_secret: str = ""
+    alexa_backend_url: str = "http://localhost:8000"
+    alexa_owner_only: bool = True
+
+    # Kiro Integration
+    kiro_workspace_path: str = ""
+
+    # CORS
+    cors_origins: list[str] = ["http://localhost:3000", "http://localhost:8080"]
+    cors_origins_production: list[str] = []
+
+    class Config:
+        env_file = ".env"
+        extra = "ignore"
+
+
+settings = Settings()
+
+
+def validate_jwt_secret() -> None:
+    """Validate JWT secret on application startup.
+
+    In production:
+    - Refuses to start if secret is empty/whitespace, equals default, or < 32 chars.
+
+    In development:
+    - Auto-generates a 256-bit secret if not configured and logs a warning.
+    """
+    global settings
+    is_production = settings.environment.lower() == "production"
+    secret = settings.jwt_secret
+
+    if is_production:
+        if not secret or secret.strip() == "":
+            raise SystemExit(
+                "FATAL: JWT_SECRET must be explicitly configured in production. "
+                "Generate one with: python -c \"import secrets; print(secrets.token_hex(32))\""
+            )
+        if secret == "change-me-in-production":
+            raise SystemExit(
+                "FATAL: JWT_SECRET still has the insecure default value 'change-me-in-production'. "
+                "Set a secure secret for production deployment."
+            )
+        if len(secret) < 32:
+            raise SystemExit(
+                f"FATAL: JWT_SECRET is too short ({len(secret)} chars). "
+                "Minimum 32 characters required in production."
+            )
+    else:
+        if not secret or secret.strip() == "" or secret == "change-me-in-production":
+            generated = secrets.token_hex(32)
+            settings = settings.model_copy(update={"jwt_secret": generated})
+            logger.warning(
+                "JWT_SECRET not configured — generated transient secret for this session. "
+                "Set a persistent JWT_SECRET for consistent token verification across restarts."
+            )

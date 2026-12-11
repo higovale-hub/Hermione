@@ -1,0 +1,568 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dio/dio.dart';
+
+import '../models/chat_message.dart';
+import '../providers/auth_provider.dart';
+import '../services/api_config.dart';
+import '../services/websocket_service.dart';
+
+/// Provider for the WebSocket service instance.
+final webSocketServiceProvider = Provider<WebSocketService>((ref) {
+  final service = WebSocketService();
+  ref.onDispose(() => service.dispose());
+  return service;
+});
+
+/// Provider for the WebSocket connection state.
+final webSocketConnectionStateProvider =
+    StreamProvider<WebSocketConnectionState>((ref) {
+  final service = ref.watch(webSocketServiceProvider);
+  return service.connectionState;
+});
+
+/// Provider that controls whether to use WebSocket or HTTP for messaging.
+final useWebSocketProvider = StateProvider<bool>((ref) => false);
+
+/// The main chat state provider managing messages and communication mode.
+final chatProvider =
+    StateNotifierProvider<ChatNotifier, ChatState>((ref) {
+  return ChatNotifier(ref);
+});
+
+/// Represents a pending message awaiting retry.
+class PendingMessage {
+  const PendingMessage({
+    required this.content,
+    required this.enqueuedAt,
+    this.retryCount = 0,
+  });
+
+  final String content;
+  final DateTime enqueuedAt;
+  final int retryCount;
+
+  PendingMessage copyWith({int? retryCount}) {
+    return PendingMessage(
+      content: content,
+      enqueuedAt: enqueuedAt,
+      retryCount: retryCount ?? this.retryCount,
+    );
+  }
+}
+
+/// Queue for messages that could not be sent due to connectivity issues.
+class MessageQueue {
+  final List<PendingMessage> _queue = [];
+
+  /// Adds a message to the retry queue.
+  void enqueue(PendingMessage message) {
+    _queue.add(message);
+  }
+
+  /// Attempts to resend all pending messages via WebSocket.
+  Future<void> retryAll(WebSocketService ws) async {
+    final pending = List<PendingMessage>.from(_queue);
+    _queue.clear();
+    for (final msg in pending) {
+      try {
+        ws.sendMessage(msg.content);
+      } catch (_) {
+        // Re-enqueue if still failing
+        _queue.add(msg.copyWith(retryCount: msg.retryCount + 1));
+      }
+    }
+  }
+
+  /// Returns true if there are pending messages in the queue.
+  bool get hasPending => _queue.isNotEmpty;
+
+  /// Returns the number of pending messages.
+  int get length => _queue.length;
+
+  /// Returns a copy of the pending messages list.
+  List<PendingMessage> get messages => List.unmodifiable(_queue);
+}
+
+/// Holds the current state of the chat.
+class ChatState {
+  const ChatState({
+    this.messages = const [],
+    this.conversationId,
+    this.isLoading = false,
+    this.error,
+    this.isWebSocketConnected = false,
+    this.personalityMode = 'nerd',
+    this.retryQueue,
+  });
+
+  /// Messages in the conversation. Max 500, chronological order.
+  final List<ChatMessage> messages;
+
+  /// Current conversation ID.
+  final String? conversationId;
+
+  /// Whether we are waiting for a response from the backend.
+  final bool isLoading;
+
+  /// Current error message, if any.
+  final String? error;
+
+  /// Whether the WebSocket is currently connected.
+  final bool isWebSocketConnected;
+
+  /// Current personality mode: "nerd", "scientist", or "mixed".
+  final String personalityMode;
+
+  /// Queue of messages awaiting retry.
+  final MessageQueue? retryQueue;
+
+  ChatState copyWith({
+    List<ChatMessage>? messages,
+    String? conversationId,
+    bool? isLoading,
+    String? error,
+    bool? isWebSocketConnected,
+    String? personalityMode,
+    MessageQueue? retryQueue,
+  }) {
+    return ChatState(
+      messages: messages ?? this.messages,
+      conversationId: conversationId ?? this.conversationId,
+      isLoading: isLoading ?? this.isLoading,
+      error: error,
+      isWebSocketConnected: isWebSocketConnected ?? this.isWebSocketConnected,
+      personalityMode: personalityMode ?? this.personalityMode,
+      retryQueue: retryQueue ?? this.retryQueue,
+    );
+  }
+}
+
+/// Maximum number of messages kept in memory.
+const int _maxMessages = 500;
+
+/// Number of messages loaded per page (REST).
+const int _messagesPerPage = 50;
+
+/// Response timeout duration in seconds.
+const int _responseTimeoutSeconds = 30;
+
+/// Maximum message length in characters.
+const int _maxMessageLength = 2000;
+
+/// Manages chat messages, switching between WebSocket and HTTP communication.
+///
+/// Validates: Requirements 2.1, 2.2, 2.3, 2.4, 2.5, 2.9, 2.10, 4.1
+class ChatNotifier extends StateNotifier<ChatState> {
+  ChatNotifier(this._ref) : super(ChatState(retryQueue: MessageQueue())) {
+    _listenToWebSocket();
+  }
+
+  final Ref _ref;
+  StreamSubscription<Map<String, dynamic>>? _wsSubscription;
+  StreamSubscription<WebSocketConnectionState>? _connectionSubscription;
+
+  /// Timer for the 30-second response timeout.
+  Timer? _responseTimeout;
+
+  /// Cursor for pagination (timestamp or ID of oldest loaded message).
+  String? _oldestMessageCursor;
+
+  /// Whether there are more older messages to load.
+  bool _hasMoreOlderMessages = true;
+
+  /// Validates whether a message text is acceptable for sending.
+  ///
+  /// Returns true if text.trim() has between 1 and 2000 characters.
+  /// Validates: Requirements 2.1, 2.2
+  bool isValidMessage(String text) {
+    final trimmed = text.trim();
+    return trimmed.isNotEmpty && trimmed.length <= _maxMessageLength;
+  }
+
+  /// Connects to WebSocket with the given JWT token.
+  Future<void> connectWebSocket(String token) async {
+    final wsService = _ref.read(webSocketServiceProvider);
+    await wsService.connect(token);
+  }
+
+  /// Disconnects from WebSocket.
+  Future<void> disconnectWebSocket() async {
+    final wsService = _ref.read(webSocketServiceProvider);
+    await wsService.disconnect();
+    state = state.copyWith(isWebSocketConnected: false);
+  }
+
+  /// Sends a message. Validates text (1-2000 chars after trim).
+  /// Adds user message locally immediately (< 100ms).
+  /// If WebSocket connected: sends via WS and starts 30s timeout.
+  /// Otherwise: sends via HTTP POST.
+  ///
+  /// Validates: Requirements 2.1, 2.2, 2.4, 2.5, 11.1
+  Future<void> sendMessage(String text) async {
+    final trimmed = text.trim();
+
+    // Validate message length (1-2000 chars)
+    if (!isValidMessage(text)) {
+      return;
+    }
+
+    // Add user message locally immediately (< 100ms requirement)
+    final userMessage = ChatMessage.user(trimmed);
+    final updatedMessages = [...state.messages, userMessage];
+    state = state.copyWith(
+      messages: updatedMessages,
+      isLoading: true,
+      error: null,
+    );
+
+    // Enforce message limit after adding user message
+    _enforceMessageLimit();
+
+    final useWs = _ref.read(useWebSocketProvider);
+    final wsService = _ref.read(webSocketServiceProvider);
+
+    if (useWs && wsService.isConnected) {
+      _sendViaWebSocket(trimmed);
+    } else {
+      await _sendViaHttp(trimmed);
+    }
+  }
+
+  /// Loads the most recent 50 messages via REST API.
+  /// Called when the user navigates to the chat screen.
+  ///
+  /// Validates: Requirements 2.10
+  Future<void> loadRecentMessages() async {
+    if (state.conversationId == null) return;
+
+    state = state.copyWith(isLoading: true, error: null);
+
+    try {
+      final dio = _createDio();
+      final response = await dio.get(
+        '/api/v1/conversation/${state.conversationId}/messages',
+        queryParameters: {'limit': _messagesPerPage},
+      );
+
+      final data = response.data;
+      final List<dynamic> messageList =
+          data is List ? data : (data['messages'] as List<dynamic>? ?? []);
+
+      final messages = messageList
+          .map((json) => ChatMessage.fromJson(json as Map<String, dynamic>))
+          .toList();
+
+      // Sort chronologically (oldest first)
+      messages.sort((a, b) =>
+          (a.timestamp ?? DateTime.now()).compareTo(b.timestamp ?? DateTime.now()));
+
+      // Update cursor for pagination
+      if (messages.isNotEmpty) {
+        _oldestMessageCursor =
+            messages.first.timestamp?.toIso8601String();
+      }
+      _hasMoreOlderMessages = messages.length >= _messagesPerPage;
+
+      state = state.copyWith(
+        messages: messages,
+        isLoading: false,
+      );
+
+      _enforceMessageLimit();
+    } on DioException catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        error: _extractDioError(e),
+      );
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        error: 'Erro ao carregar mensagens: $e',
+      );
+    }
+  }
+
+  /// Loads older messages in batches of 50 (pagination).
+  /// Prepends them to the existing message list.
+  ///
+  /// Validates: Requirements 2.9
+  Future<void> loadOlderMessages() async {
+    if (state.conversationId == null) return;
+    if (!_hasMoreOlderMessages) return;
+    if (state.isLoading) return;
+
+    state = state.copyWith(isLoading: true, error: null);
+
+    try {
+      final dio = _createDio();
+      final queryParams = <String, dynamic>{
+        'limit': _messagesPerPage,
+      };
+
+      if (_oldestMessageCursor != null) {
+        queryParams['before'] = _oldestMessageCursor;
+      }
+
+      final response = await dio.get(
+        '/api/v1/conversation/${state.conversationId}/messages',
+        queryParameters: queryParams,
+      );
+
+      final data = response.data;
+      final List<dynamic> messageList =
+          data is List ? data : (data['messages'] as List<dynamic>? ?? []);
+
+      final olderMessages = messageList
+          .map((json) => ChatMessage.fromJson(json as Map<String, dynamic>))
+          .toList();
+
+      // Sort chronologically (oldest first)
+      olderMessages.sort((a, b) =>
+          (a.timestamp ?? DateTime.now()).compareTo(b.timestamp ?? DateTime.now()));
+
+      // Update pagination state
+      if (olderMessages.isNotEmpty) {
+        _oldestMessageCursor =
+            olderMessages.first.timestamp?.toIso8601String();
+      }
+      _hasMoreOlderMessages = olderMessages.length >= _messagesPerPage;
+
+      // Prepend older messages to existing list
+      final combined = [...olderMessages, ...state.messages];
+      state = state.copyWith(
+        messages: combined,
+        isLoading: false,
+      );
+
+      _enforceMessageLimit();
+    } on DioException catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        error: _extractDioError(e),
+      );
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        error: 'Erro ao carregar mensagens anteriores: $e',
+      );
+    }
+  }
+
+  /// Ensures the message list never exceeds 500 messages.
+  /// Removes the oldest messages when the limit is reached.
+  ///
+  /// Validates: Requirements 2.9
+  void _enforceMessageLimit() {
+    if (state.messages.length > _maxMessages) {
+      state = state.copyWith(
+        messages: state.messages.sublist(state.messages.length - _maxMessages),
+      );
+    }
+  }
+
+  /// Updates the personalityMode from incoming message data.
+  /// Only updates if the data contains a valid personality_mode field.
+  ///
+  /// Validates: Requirements 4.1
+  void _updatePersonalityMode(Map<String, dynamic> data) {
+    if (data.containsKey('personality_mode')) {
+      final mode = data['personality_mode'] as String?;
+      if (mode != null &&
+          (mode == 'nerd' || mode == 'scientist' || mode == 'mixed')) {
+        state = state.copyWith(personalityMode: mode);
+      }
+    }
+  }
+
+  /// Starts a 30-second response timeout timer.
+  /// If the timer fires, sets isLoading=false and shows timeout error.
+  ///
+  /// Validates: Requirements 2.4, 2.5
+  void _startResponseTimeout() {
+    _cancelResponseTimeout();
+    _responseTimeout = Timer(
+      const Duration(seconds: _responseTimeoutSeconds),
+      () {
+        if (mounted) {
+          state = state.copyWith(
+            isLoading: false,
+            error: 'Timeout: sem resposta',
+          );
+        }
+      },
+    );
+  }
+
+  /// Cancels the response timeout timer if active.
+  void _cancelResponseTimeout() {
+    _responseTimeout?.cancel();
+    _responseTimeout = null;
+  }
+
+  /// Sends a message via WebSocket and starts the response timeout.
+  void _sendViaWebSocket(String text) {
+    try {
+      final wsService = _ref.read(webSocketServiceProvider);
+      wsService.sendMessage(text);
+      // Start 30s timeout for response
+      _startResponseTimeout();
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        error: 'Falha ao enviar mensagem via WebSocket: $e',
+      );
+    }
+  }
+
+  /// Sends a message via HTTP POST and waits for the response.
+  Future<void> _sendViaHttp(String text) async {
+    try {
+      final dio = _createDio();
+
+      final response = await dio.post(
+        ApiConfig.messagePath,
+        data: {
+          'content': text,
+          if (state.conversationId != null)
+            'conversation_id': state.conversationId,
+        },
+      );
+
+      final data = response.data as Map<String, dynamic>;
+      final assistantMessage = ChatMessage(
+        content:
+            data['response'] as String? ?? data['content'] as String? ?? '',
+        role: 'assistant',
+        conversationId: data['conversation_id'] as String?,
+        intent: data['intent'] as String?,
+        timestamp: DateTime.now(),
+        personalityMode: data['personality_mode'] as String?,
+      );
+
+      state = state.copyWith(
+        messages: [...state.messages, assistantMessage],
+        conversationId:
+            data['conversation_id'] as String? ?? state.conversationId,
+        isLoading: false,
+      );
+
+      // Update personality mode from HTTP response
+      _updatePersonalityMode(data);
+      _enforceMessageLimit();
+    } on DioException catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        error: _extractDioError(e),
+      );
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        error: 'Erro inesperado: $e',
+      );
+    }
+  }
+
+  /// Adds an incoming message from WebSocket (used by external callers).
+  void addIncomingMessage(Map<String, dynamic> data) {
+    _handleIncomingMessage(data);
+  }
+
+  /// Sets the conversation ID (e.g., when selecting a conversation from history).
+  void setConversationId(String conversationId) {
+    state = state.copyWith(conversationId: conversationId);
+  }
+
+  /// Clears all messages and resets conversation state.
+  void clearMessages() {
+    _cancelResponseTimeout();
+    state = ChatState(retryQueue: MessageQueue());
+  }
+
+  /// Dismisses the current error.
+  void dismissError() {
+    state = state.copyWith(error: null);
+  }
+
+  /// Whether there are more older messages available for loading.
+  bool get hasMoreOlderMessages => _hasMoreOlderMessages;
+
+  /// Listens to WebSocket messages and connection state.
+  void _listenToWebSocket() {
+    final wsService = _ref.read(webSocketServiceProvider);
+
+    _wsSubscription = wsService.messages.listen(_handleIncomingMessage);
+
+    _connectionSubscription = wsService.connectionState.listen((connState) {
+      final isConnected = connState == WebSocketConnectionState.connected;
+      state = state.copyWith(isWebSocketConnected: isConnected);
+
+      // Retry pending messages when reconnected
+      if (isConnected && state.retryQueue != null && state.retryQueue!.hasPending) {
+        state.retryQueue!.retryAll(wsService);
+      }
+    });
+  }
+
+  /// Handles an incoming WebSocket message:
+  /// - Adds assistant message to the list
+  /// - Cancels the response timeout
+  /// - Updates personality mode
+  /// - Enforces message limit
+  void _handleIncomingMessage(Map<String, dynamic> data) {
+    // Cancel the response timeout (response received)
+    _cancelResponseTimeout();
+
+    final message = ChatMessage.fromWebSocket(data);
+    state = state.copyWith(
+      messages: [...state.messages, message],
+      conversationId:
+          data['conversation_id'] as String? ?? state.conversationId,
+      isLoading: false,
+    );
+
+    // Update personality mode from received message
+    _updatePersonalityMode(data);
+
+    // Enforce message limit
+    _enforceMessageLimit();
+  }
+
+  /// Creates a configured Dio instance with auth token.
+  Dio _createDio() {
+    final authState = _ref.read(authProvider);
+    final token = authState.token;
+
+    return Dio(BaseOptions(
+      baseUrl: ApiConfig.baseUrl,
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 30),
+      headers: {
+        'Content-Type': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      },
+    ));
+  }
+
+  /// Extracts a user-friendly error message from a DioException.
+  String _extractDioError(DioException e) {
+    if (e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.receiveTimeout) {
+      return 'Timeout: servidor não respondeu';
+    }
+    if (e.response?.data is Map) {
+      return (e.response!.data as Map)['message'] as String? ??
+          'Erro de conexão';
+    }
+    return 'Erro de conexão: ${e.message}';
+  }
+
+  @override
+  void dispose() {
+    _cancelResponseTimeout();
+    _wsSubscription?.cancel();
+    _connectionSubscription?.cancel();
+    super.dispose();
+  }
+}

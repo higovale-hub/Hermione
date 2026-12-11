@@ -1,0 +1,44 @@
+{
+  "title": "Message",
+  "description": "Schema para mensagens de conversação no sistema Hermione",
+  "type": "object",
+  "required": ["content", "role"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "conversation_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "role": {
+      "type": "string",
+      "enum": ["user", "assistant", "system"]
+    },
+    "content": {
+      "type": "string"
+    },
+    "source": {
+      "type": "string",
+      "enum": ["app", "web", "alexa", "api"],
+      "description": "Origem da mensagem"
+    },
+    "intent": {
+      "type": "string",
+      "description": "Intenção detectada"
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "audio_duration_ms": { "type": "number" },
+        "language": { "type": "string" },
+        "confidence": { "type": "number" }
+      }
+    },
+    "timestamp": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

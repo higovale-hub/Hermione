@@ -1,0 +1,15 @@
+{
+  "mcpServers": {
+    "Hermione": {
+      "command": "python",
+      "args": ["backend/mcp_server.py"],
+      "disabled": false,
+      "autoApprove": [
+        "Hermione_chat",
+        "Hermione_devices",
+        "Hermione_device_command",
+        "Hermione_health"
+      ]
+    }
+  }
+}

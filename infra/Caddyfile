@@ -1,0 +1,13 @@
+# Caddyfile - Reverse Proxy para Hermione Backend
+#
+# Serve HTTPS com certificado self-signed gerado pelo Caddy.
+# Para HTTPS com domínio real e Let's Encrypt, substitua :443 pelo domínio.
+
+:443 {
+	tls /data/caddy/cert.pem /data/caddy/key.pem
+	reverse_proxy backend:8000
+}
+
+:80 {
+	reverse_proxy backend:8000
+}

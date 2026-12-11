@@ -1,0 +1,227 @@
+import 'dart:io' show Platform;
+
+import 'package:dio/dio.dart';
+import 'package:Hermione_app/models/notification_preferences.dart';
+import 'package:Hermione_app/services/api_config.dart';
+
+/// Exception thrown by NotificationService for notification-related errors.
+class NotificationException implements Exception {
+  final String message;
+  final int? statusCode;
+
+  NotificationException(this.message, {this.statusCode});
+
+  @override
+  String toString() =>
+      'NotificationException: $message (statusCode: $statusCode)';
+}
+
+/// Service responsible for push notification management.
+///
+/// Handles:
+/// - Requesting notification permission from the OS
+/// - Registering push tokens with the backend
+/// - Setting up notification handlers that route by category
+///
+/// Validates: Requirements 7.1, 7.3, 7.5
+class NotificationService {
+  final Dio _dio;
+  final PermissionHandler _permissionHandler;
+
+  NotificationService({
+    Dio? dio,
+    PermissionHandler? permissionHandler,
+  })  : _dio = dio ??
+            Dio(BaseOptions(
+              baseUrl: ApiConfig.baseUrl,
+              connectTimeout: const Duration(seconds: 15),
+              receiveTimeout: const Duration(seconds: 15),
+              sendTimeout: const Duration(seconds: 15),
+            )),
+        _permissionHandler = permissionHandler ?? DefaultPermissionHandler();
+
+  /// Requests notification permission from the operating system.
+  ///
+  /// Returns `true` if permission was granted, `false` otherwise.
+  /// On platforms where permission is always granted (e.g., Android < 13),
+  /// returns `true` immediately.
+  ///
+  /// Validates: Requirement 7.3
+  Future<bool> requestPermission() async {
+    return await _permissionHandler.requestNotificationPermission();
+  }
+
+  /// Registers the device push token with the backend.
+  ///
+  /// Sends a POST request to /api/v1/notifications/register with:
+  /// - `token`: The push notification token from FCM/APNs
+  /// - `platform`: "android" or "ios" based on current platform
+  ///
+  /// Throws [NotificationException] if registration fails.
+  ///
+  /// Validates: Requirement 7.5
+  Future<void> registerPushToken(String token) async {
+    if (token.isEmpty) {
+      throw NotificationException('Token de push não pode ser vazio.');
+    }
+
+    final platform = _getCurrentPlatform();
+
+    try {
+      await _dio.post(
+        ApiConfig.notificationRegisterPath,
+        data: {
+          'token': token,
+          'platform': platform,
+        },
+      );
+    } on DioException catch (e) {
+      throw _handleDioError(e);
+    } catch (e) {
+      if (e is NotificationException) rethrow;
+      throw NotificationException(
+        'Erro ao registrar token de notificação. Tente novamente.',
+      );
+    }
+  }
+
+  /// Configures handlers for incoming push notifications.
+  ///
+  /// Parses the notification payload to determine its [NotificationCategory]
+  /// and invokes [onNotificationTap] with the category and raw payload string
+  /// when the user taps a notification.
+  ///
+  /// Category routing:
+  /// - `sensor_alert` / `sensorAlert` → [NotificationCategory.sensorAlert]
+  /// - `routine_complete` / `routineComplete` → [NotificationCategory.routineComplete]
+  /// - `hermione_message` / `hermioneMessage` → [NotificationCategory.hermioneMessage]
+  ///
+  /// Validates: Requirement 7.1
+  void setupNotificationHandlers({
+    required Function(NotificationCategory, String) onNotificationTap,
+  }) {
+    _onNotificationTap = onNotificationTap;
+  }
+
+  /// Internal reference to the notification tap callback.
+  Function(NotificationCategory, String)? _onNotificationTap;
+
+  /// Handles an incoming notification payload by parsing its category
+  /// and invoking the registered tap handler.
+  ///
+  /// Called externally when a notification is tapped (e.g., from a
+  /// platform channel or messaging plugin callback).
+  ///
+  /// [payload] is the raw notification data as a Map. Expected fields:
+  /// - `category`: one of "sensor_alert", "routine_complete", "hermione_message"
+  /// - `data`: optional payload string passed to the handler
+  void handleNotificationTap(Map<String, dynamic> payload) {
+    if (_onNotificationTap == null) return;
+
+    final category = _parseCategoryFromPayload(payload);
+    if (category == null) return;
+
+    final data = payload['data']?.toString() ?? '';
+    _onNotificationTap!(category, data);
+  }
+
+  /// Parses a [NotificationCategory] from a notification payload map.
+  ///
+  /// Supports both snake_case and camelCase category values.
+  /// Returns `null` if the category is unrecognized or missing.
+  NotificationCategory? _parseCategoryFromPayload(
+      Map<String, dynamic> payload) {
+    final categoryStr = payload['category']?.toString();
+    if (categoryStr == null) return null;
+
+    switch (categoryStr) {
+      case 'sensor_alert':
+      case 'sensorAlert':
+        return NotificationCategory.sensorAlert;
+      case 'routine_complete':
+      case 'routineComplete':
+        return NotificationCategory.routineComplete;
+      case 'hermione_message':
+      case 'hermioneMessage':
+        return NotificationCategory.hermioneMessage;
+      default:
+        return null;
+    }
+  }
+
+  /// Returns the current platform string ("android" or "ios").
+  String _getCurrentPlatform() {
+    if (Platform.isAndroid) return 'android';
+    if (Platform.isIOS) return 'ios';
+    return 'unknown';
+  }
+
+  /// Maps DioException to NotificationException with descriptive messages.
+  NotificationException _handleDioError(DioException e) {
+    final statusCode = e.response?.statusCode;
+
+    if (e.type == DioExceptionType.connectionTimeout ||
+        e.type == DioExceptionType.receiveTimeout ||
+        e.type == DioExceptionType.sendTimeout) {
+      return NotificationException(
+        'Tempo de conexão esgotado. Verifique sua internet e tente novamente.',
+        statusCode: statusCode,
+      );
+    }
+
+    if (e.type == DioExceptionType.connectionError) {
+      return NotificationException(
+        'Falha de conexão. Verifique sua internet e tente novamente.',
+        statusCode: statusCode,
+      );
+    }
+
+    switch (statusCode) {
+      case 401:
+        return NotificationException(
+          'Não autorizado. Faça login novamente.',
+          statusCode: 401,
+        );
+      case 422:
+        return NotificationException(
+          'Dados inválidos para registro de notificação.',
+          statusCode: 422,
+        );
+      default:
+        return NotificationException(
+          'Erro ao registrar notificação. Tente novamente.',
+          statusCode: statusCode,
+        );
+    }
+  }
+}
+
+/// Abstract handler for notification permission requests.
+///
+/// Allows testing without depending on platform-specific plugins.
+abstract class PermissionHandler {
+  /// Requests notification permission from the OS.
+  /// Returns `true` if granted, `false` otherwise.
+  Future<bool> requestNotificationPermission();
+}
+
+/// Default permission handler that uses platform channels.
+///
+/// On Android 13+ (API 33+), requests POST_NOTIFICATIONS permission.
+/// On iOS, requests provisional or full notification authorization.
+/// On older Android versions, permission is granted by default.
+class DefaultPermissionHandler implements PermissionHandler {
+  @override
+  Future<bool> requestNotificationPermission() async {
+    // In a production app, this would use permission_handler or
+    // firebase_messaging to request actual OS permission.
+    // For now, returns true as a placeholder that can be overridden
+    // in tests or replaced with a concrete plugin implementation.
+    //
+    // Integration point:
+    // - Android 13+: permission_handler → Permission.notification.request()
+    // - iOS: firebase_messaging → requestPermission()
+    // - Older Android: always granted
+    return true;
+  }
+}

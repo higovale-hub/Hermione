@@ -1,0 +1,48 @@
+{
+  "title": "Device",
+  "description": "Schema para dispositivos IoT no sistema Hermione",
+  "type": "object",
+  "required": ["id", "name", "type"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Identificador único do dispositivo"
+    },
+    "name": {
+      "type": "string",
+      "description": "Nome amigável do dispositivo"
+    },
+    "type": {
+      "type": "string",
+      "enum": ["light", "switch", "sensor", "thermostat", "camera", "lock", "custom"],
+      "description": "Tipo do dispositivo"
+    },
+    "status": {
+      "type": "string",
+      "enum": ["online", "offline", "error"],
+      "default": "offline"
+    },
+    "state": {
+      "type": "object",
+      "description": "Estado atual do dispositivo (varia por tipo)"
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["turn_on", "turn_off", "set_brightness", "set_temperature", "read_sensor", "lock", "unlock"]
+      }
+    },
+    "location": {
+      "type": "string",
+      "description": "Localização do dispositivo (ex: sala, quarto)"
+    },
+    "firmware_version": {
+      "type": "string"
+    },
+    "last_seen": {
+      "type": "string",
+      "format": "date-time"
+    }
+  }
+}

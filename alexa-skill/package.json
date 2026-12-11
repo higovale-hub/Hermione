@@ -1,0 +1,19 @@
+{
+  "name": "hermione-alexa-skill",
+  "version": "1.0.0",
+  "description": "Alexa Skill para integração com Hermione",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "deploy": "ask deploy",
+    "test": "jest"
+  },
+  "dependencies": {
+    "ask-sdk-core": "2.14.0",
+    "ask-sdk-model": "1.86.0",
+    "axios": "1.7.0"
+  },
+  "devDependencies": {
+    "jest": "29.7.0"
+  }
+}

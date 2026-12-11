@@ -1,0 +1,88 @@
+import 'package:dio/dio.dart';
+import 'package:Hermione_app/services/api_config.dart';
+import 'package:Hermione_app/models/device.dart';
+
+class DeviceService {
+  final Dio _dio;
+
+  DeviceService({required String token})
+      : _dio = Dio(BaseOptions(
+          baseUrl: ApiConfig.baseUrl,
+          headers: {
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+          },
+        ));
+
+  /// Fetch all registered devices.
+  /// GET /api/v1/devices/ with 5s timeout.
+  /// Returns a list of Device objects parsed from JSON.
+  Future<List<Device>> fetchDevices() async {
+    try {
+      final response = await _dio.get(
+        ApiConfig.devicesPath,
+        options: Options(
+          sendTimeout: const Duration(seconds: 5),
+          receiveTimeout: const Duration(seconds: 5),
+        ),
+      );
+      final List<dynamic> data = response.data is List
+          ? response.data
+          : response.data['devices'] ?? [];
+      return data.map((json) => Device.fromJson(json)).toList();
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.sendTimeout) {
+        throw DeviceException('Timeout ao carregar dispositivos.');
+      }
+      throw DeviceException(
+        e.response?.data?['message'] ?? 'Erro ao carregar dispositivos.',
+      );
+    }
+  }
+
+  /// Send a command to a specific device.
+  /// POST /api/v1/devices/command with 10s timeout.
+  /// Returns the response data with confirmed device state.
+  Future<Map<String, dynamic>> sendCommand(
+    String deviceId,
+    String action, {
+    Map<String, dynamic>? params,
+  }) async {
+    try {
+      final response = await _dio.post(
+        ApiConfig.deviceCommandPath,
+        data: {
+          'device_id': deviceId,
+          'action': action,
+          'params': params,
+        },
+        options: Options(
+          sendTimeout: const Duration(seconds: 10),
+          receiveTimeout: const Duration(seconds: 10),
+        ),
+      );
+      return response.data is Map<String, dynamic>
+          ? response.data as Map<String, dynamic>
+          : <String, dynamic>{};
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.sendTimeout) {
+        throw DeviceException('Timeout ao enviar comando.');
+      }
+      throw DeviceException(
+        e.response?.data?['message'] ?? 'Erro ao enviar comando.',
+      );
+    }
+  }
+}
+
+class DeviceException implements Exception {
+  final String message;
+  DeviceException(this.message);
+
+  @override
+  String toString() => message;
+}

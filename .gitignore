@@ -1,0 +1,53 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+.pytest_cache/
+.hypothesis/
+.coverage
+htmlcov/
+.env
+.env.*
+!.env.example
+
+# Node
+node_modules/
+npm-debug.log*
+
+# Flutter
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+app/android/local.properties
+
+# Alexa build artifacts
+alexa-skill/**/lambda.zip
+*.zip
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+*.log
+
+# Docker
+docker-compose.override.yml
+
+# PlatformIO
+.pio/
+.pioenvs/
+.piolibdeps/
+
+# Secrets
+*.pem
+*.key
+credentials.json
+config_local.h

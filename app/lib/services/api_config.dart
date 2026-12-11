@@ -1,0 +1,48 @@
+/// Base API configuration for Hermione backend.
+/// Configure for production/staging using Dart compile-time defines:
+///   flutter build apk --dart-define=API_BASE_URL=https://hermione.example.com --dart-define=WS_BASE_URL=wss://hermione.example.com
+class ApiConfig {
+  /// Base URL for the REST API.
+  /// Defaults to Android emulator localhost (http://10.0.2.2:8000).
+  static const String baseUrl = String.fromEnvironment(
+    'API_BASE_URL',
+    defaultValue: 'http://10.0.2.2:8000',
+  );
+
+  /// WebSocket URL for real-time communication.
+  /// Defaults to Android emulator localhost (ws://10.0.2.2:8000).
+  static const String wsUrl = String.fromEnvironment(
+    'WS_BASE_URL',
+    defaultValue: 'ws://10.0.2.2:8000',
+  );
+
+  // API paths
+  static const String registerPath = '/api/v1/auth/register';
+  static const String loginPath = '/api/v1/auth/login';
+  static const String refreshPath = '/api/v1/auth/refresh';
+  static const String messagePath = '/api/v1/conversation/message';
+  static const String wsPath = '/api/v1/conversation/ws';
+  static const String transcribePath = '/api/v1/voice/transcribe';
+  static const String synthesizePath = '/api/v1/voice/synthesize';
+  static const String devicesPath = '/api/v1/devices/';
+  static const String deviceCommandPath = '/api/v1/devices/command';
+
+  // Conversation history
+  static const String historyPath = '/api/v1/conversation/history';
+  static const String conversationSearchPath = '/api/v1/conversation/search';
+
+  // Routines
+  static const String routinesPath = '/api/v1/routines/';
+
+  /// Returns the path for a specific routine by ID.
+  static String routinePath(String id) => '/api/v1/routines/$id';
+
+  /// Returns the path to toggle a routine's active state.
+  static String routineTogglePath(String id) => '/api/v1/routines/$id/toggle';
+
+  // Notifications
+  static const String notificationRegisterPath =
+      '/api/v1/notifications/register';
+  static const String notificationPreferencesPath =
+      '/api/v1/notifications/preferences';
+}
