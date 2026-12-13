@@ -63,3 +63,92 @@ class TestNutritionKnowledgeBase:
         assert "24.69 kg/m²" in ctx
         assert "Eutrofia (OMS)" in ctx
         assert "1780 kcal/dia" in ctx
+
+
+class TestFoodCompositionTables:
+    """Verify extracted TACO 4th ed. & TBCA/USP food composition database & calculators."""
+
+    def test_loads_complete_taco_and_tbca_database(self):
+        from app.core.food_tables import load_food_db
+
+        foods = load_food_db()
+        assert len(foods) >= 600
+        taco_count = sum(1 for f in foods if f["id"].startswith("TACO-"))
+        tbca_count = sum(1 for f in foods if f["id"].startswith("TBCA-"))
+        assert taco_count >= 550
+        assert tbca_count >= 50
+
+    def test_search_taco_arroz_and_tbca_household_measures(self):
+        from app.core.food_tables import search_foods
+
+        taco_hits = search_foods("Arroz tipo 1 cozido", source="taco", limit=3)
+        assert taco_hits
+        assert taco_hits[0]["per_100g"]["energy_kcal"] == 128.0
+        assert taco_hits[0]["per_100g"]["carbs_g"] == 28.1
+
+        tbca_hits = search_foods("Arroz integral cozido", source="tbca", limit=3)
+        assert tbca_hits
+        assert any(h.get("household_measures") for h in tbca_hits)
+
+    def test_search_tbca_biodiversidade(self):
+        from app.core.food_tables import search_foods
+
+        bio_hits = search_foods("açaí", source="biodiversidade", limit=3)
+        assert bio_hits
+        assert bio_hits[0]["source"] == "TBCA Biodiversidade (USP/FoRC)"
+        assert bio_hits[0].get("bioactive_nutrients_per_100g")
+
+    def test_substitutions_and_meal_evaluation(self):
+        from app.core.food_tables import evaluate_meal, find_equivalent_substitutions
+
+        sub = find_equivalent_substitutions("Arroz tipo 1 cozido", grams=100, by="carbs", limit=4)
+        assert sub is not None
+        assert sub["target_value"] == 28.1
+        assert len(sub["substitutions"]) >= 2
+
+        meal = evaluate_meal([
+            {"food": "Arroz tipo 1 cozido", "grams": 100},
+            {"food": "Feijão carioca cozido", "grams": 100},
+            {"food": "Frango peito sem pele grelhado", "grams": 100},
+        ])
+        assert len(meal["items"]) == 3
+        assert meal["totals"]["energy_kcal"] > 300
+        assert meal["totals"]["protein_g"] >= 35
+        assert "protein_pct" in meal["macro_distribution_pct"]
+
+    def test_prompt_grounding_scales_grams_automatically(self):
+        ctx = retrieve_nutrition_context(
+            "Na tabela TACO, quantas calorias e proteínas têm 150g de arroz tipo 1 cozido?"
+        )
+        assert "DADOS OFICIAIS DAS TABELAS TACO" in ctx
+        assert "por 150g" in ctx
+        assert "192.0 kcal" in ctx
+
+    def test_nutrition_api_endpoints(self):
+        from unittest.mock import MagicMock
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+        from app.api.nutrition import router as nutrition_router
+        from app.core.auth import get_current_user
+
+        test_app = FastAPI()
+        test_app.include_router(nutrition_router, prefix="/nutrition")
+        test_app.dependency_overrides[get_current_user] = lambda: MagicMock(id="u1")
+
+        client = TestClient(test_app)
+        r1 = client.get("/nutrition/foods", params={"q": "feijao carioca cozido", "grams": 150})
+        assert r1.status_code == 200
+        data1 = r1.json()
+        assert data1["count"] >= 1
+        assert data1["results"][0]["scaled_for_grams"]["grams"] == 150.0
+
+        r2 = client.get("/nutrition/substitutions", params={"food": "arroz tipo 1 cozido", "grams": 100, "by": "carbs"})
+        assert r2.status_code == 200
+        assert len(r2.json()["substitutions"]) >= 1
+
+        r3 = client.post(
+            "/nutrition/evaluate-meal",
+            json={"items": [{"food": "arroz tipo 1 cozido", "grams": 120}, {"food": "ovo galinha inteiro cozido", "grams": 100}]},
+        )
+        assert r3.status_code == 200
+        assert r3.json()["totals"]["energy_kcal"] > 250

@@ -170,7 +170,10 @@ def retrieve_nutrition_context(query: str, max_topics: int = 2) -> str:
 
     calc_block = compute_exact_clinical_metrics(query)
 
-    if not scored and not calc_block:
+    from app.core.food_tables import retrieve_food_table_context
+    food_block = retrieve_food_table_context(query)
+
+    if not scored and not calc_block and not food_block:
         return ""
 
     blocks: list[str] = []
@@ -188,5 +191,8 @@ def retrieve_nutrition_context(query: str, max_topics: int = 2) -> str:
 
     if calc_block:
         blocks.append(calc_block)
+
+    if food_block:
+        blocks.append(food_block)
 
     return "\n".join(blocks)
