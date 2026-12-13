@@ -206,11 +206,14 @@ A análise direta do código revelou **12 pontos críticos/importantes** que nã
 - [x] **Persistência IoT e buffer limitado (`backend/app/core/mqtt_client.py`):** `sensor_readings` limitado com `deque(maxlen=1000)`, persistência automática na tabela `devices` e restauração na inicialização.
 - [x] **Flutter pronto para produção (`app/lib/`):** `ApiConfig` configurável via `--dart-define=API_BASE_URL/WS_BASE_URL`, armazenamento e rotação automática de `refresh_token` em `AuthService` e `AuthInterceptor` conectados globalmente em `dioProvider`/`ApiServiceFactory`, e integração real com `firebase_core`, `firebase_messaging` e `permission_handler` (incluindo `POST_NOTIFICATIONS` no Android).
 
-### Fase 2 — Evolução, Multi-IA e Operação (Próximos Passos)
-1. **Implementar intents `search` e `automation`** no LangGraph (busca web real para o modo Cientista e criação de rotinas por voz/chat).
-2. **Roteamento Multi-IA real:** Integrar **Claude (Anthropic)** e **Gemini** em `llm_provider.py` com roteamento por tarefa e fallback automático.
-3. **Streaming de tokens (SSE/WebSocket)** para derrubar a latência percebida para < 1s.
-4. **Provisionar credenciais Firebase em produção:** Configurar `FCM_PROJECT_ID`/`FCM_CREDENTIALS_PATH` no backend e adicionar `google-services.json` (Android) / `GoogleService-Info.plist` (iOS) no app Flutter.
-5. **Segurança IoT & Firmware:** MQTT sobre TLS (8883) em produção e OTA no ESP32.
-6. **CI/CD (GitHub Actions) & Observabilidade:** Testes automatizados (`pytest`, `flutter test`) a cada PR, métricas de latência/custo e backup automatizado do PostgreSQL.
-7. **Decisão sobre Dashboard Web (`web/`):** Evoluir `backend/static/` ou iniciar o dashboard Next.js em `web/`.
+### Fase 2 — Evolução, Multi-IA e Operação (✅ Concluído)
+- [x] **Intents `search` e `automation` ativos no LangGraph (`backend/app/core/search.py`, `backend/app/core/automation.py`, `backend/app/core/agent.py`):** Busca web real (Tavily com fallback DuckDuckGo + Wikipedia PT-BR) sintetizada no modo Cientista e criação de rotinas por linguagem natural persistidas no PostgreSQL.
+- [x] **Roteamento Multi-IA real (`backend/app/core/llm_provider.py`, `backend/app/api/llm_status.py`):** Integração com **Anthropic (Claude 3.5 Sonnet/Haiku)**, **Google Gemini (2.0 Flash)**, **OpenAI (GPT-4o-mini)** e **Ollama local**, com roteamento por tarefa (`LLMRole`), overrides por variável de ambiente, fallback automático em runtime (`invoke_with_fallback` / `stream_with_fallback`) e métricas de chamadas/failovers.
+- [x] **Streaming de tokens via WebSocket (`backend/app/core/agent.py`, `backend/app/api/conversation.py`, `app/lib/providers/chat_provider.dart`, `backend/static/js/chat.js`):** Protocolo retrocompatível (`?stream=true` ou frame JSON `{"stream": true}`) emitindo eventos `start`, `chunk` e `done` ponta a ponta.
+- [x] **Segurança IoT (MQTT TLS 8883):** Suporte a `SSLContext` TLSv1.2+ no `MQTTManager`, configuração de produção `infra/mosquitto/config/mosquitto.prod.conf`, script `infra/scripts/generate-mqtt-certs.sh` e porta `8883:8883` no `docker-compose.prod.yml`.
+- [x] **CI/CD & Backups Automáticos:** Pipeline GitHub Actions (`.github/workflows/ci.yml`) executando `backend/tests`, `infra/tests` e `flutter test`; scripts `infra/scripts/backup-postgres.sh` / `restore-postgres.sh` + sidecar `postgres-backup` em `docker-compose.prod.yml`.
+- [x] **Decisão de Dashboard Web (`docs/ADR-001-web-dashboard.md`):** `backend/static/` consolidado como painel web oficial (agora com streaming WS, aba de Rotinas e status Multi-IA) e `web/` arquivado.
+
+### Próximos Passos Operacionais (Produção)
+1. **Provisionar credenciais em produção:** Configurar `ANTHROPIC_API_KEY` / `GEMINI_API_KEY` / `TAVILY_API_KEY` (opcionais para Multi-IA/busca), `FCM_PROJECT_ID` / `FCM_CREDENTIALS_PATH`, `google-services.json` / `GoogleService-Info.plist` e rodar `infra/scripts/generate-mqtt-certs.sh` no servidor.
+2. **Firmware ESP32:** Migrar cliente MQTT do ESP32 para `WiFiClientSecure` na porta `8883` com o `ca.crt` gerado e adicionar suporte a OTA updates.

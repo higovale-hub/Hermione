@@ -1,17 +1,24 @@
-"""LLM Provider - Unified interface for local (LLaMA/Ollama) and cloud LLMs.
+"""LLM Provider - Multi-IA unified interface for local (Ollama) and cloud LLMs.
 
-Priority order:
-1. Local LLaMA via Ollama (if configured and available)
-2. OpenAI (if API key configured)
-3. Mock mode (fallback)
+Supported providers:
+- Ollama (local LLaMA / hermione:latest)
+- Anthropic (Claude 3.5 Sonnet / Haiku)
+- Google Gemini (Gemini 2.0 Flash)
+- OpenAI (GPT-4o-mini)
+- Mock mode (automatic fallback when no real provider is configured)
 
-This module centralizes all LLM creation so the rest of the codebase
-doesn't need to know which provider is active.
+Features:
+- Task-based routing per LLMRole (e.g. Claude for dev_task, Gemini for search, Ollama for local chat)
+- Per-role environment overrides (`LLM_PROVIDER_<ROLE>`)
+- Automatic failover across configured providers at instantiation AND invocation/streaming time
+- Lightweight runtime invocation/fallback counters for observability
 """
 
+from collections import Counter
+from collections.abc import AsyncIterator
 import logging
 from enum import Enum
-from typing import Optional
+from typing import Any, Optional
 
 import httpx
 from langchain_core.language_models.chat_models import BaseChatModel
@@ -25,18 +32,22 @@ logger = logging.getLogger(__name__)
 class LLMProvider(str, Enum):
     """Available LLM providers."""
     OLLAMA = "ollama"
+    ANTHROPIC = "anthropic"
+    GEMINI = "gemini"
     OPENAI = "openai"
     MOCK = "mock"
 
 
 class LLMRole(str, Enum):
-    """Roles for different LLM tasks (allows different models per task)."""
-    INTENT = "intent"           # Intent classification (fast, small model)
-    CONVERSATION = "conversation"  # Main conversation (larger model, creative)
-    LEARNING = "learning"       # Fact extraction (structured output)
-    MODE_DETECTION = "mode"     # Personality mode detection (fast)
-    ALEXA = "alexa"             # Alexa voice fast-path (concise, expressive)
-    DEV_TASK = "dev_task"       # Kiro spec generation (structured, long output)
+    """Roles for different LLM tasks (allows task-based provider/model routing)."""
+    INTENT = "intent"              # Intent classification (fast, small model)
+    CONVERSATION = "conversation"  # Main conversation (expressive personality)
+    LEARNING = "learning"          # Fact extraction (structured output)
+    MODE_DETECTION = "mode"        # Personality mode detection (fast)
+    ALEXA = "alexa"                # Alexa voice fast-path (concise, expressive)
+    DEV_TASK = "dev_task"          # Kiro spec generation (structured, long output)
+    SEARCH = "search"              # Web search synthesis (factual, grounded)
+    AUTOMATION = "automation"      # Natural-language routine extraction (JSON)
 
 
 # Default model mapping per role for Ollama
@@ -47,6 +58,68 @@ OLLAMA_MODEL_MAP = {
     LLMRole.MODE_DETECTION: "llama3.1:8b",
     LLMRole.ALEXA: "llama3.1:8b",
     LLMRole.DEV_TASK: "llama3.1:8b",
+    LLMRole.SEARCH: "llama3.1:8b",
+    LLMRole.AUTOMATION: "llama3.1:8b",
+}
+
+# Default task-based provider preference order (used in 'auto' routing mode)
+DEFAULT_ROLE_ROUTING: dict[LLMRole, list[LLMProvider]] = {
+    LLMRole.DEV_TASK: [
+        LLMProvider.ANTHROPIC,
+        LLMProvider.OPENAI,
+        LLMProvider.GEMINI,
+        LLMProvider.OLLAMA,
+    ],
+    LLMRole.SEARCH: [
+        LLMProvider.GEMINI,
+        LLMProvider.OPENAI,
+        LLMProvider.ANTHROPIC,
+        LLMProvider.OLLAMA,
+    ],
+    LLMRole.CONVERSATION: [
+        LLMProvider.OLLAMA,
+        LLMProvider.ANTHROPIC,
+        LLMProvider.GEMINI,
+        LLMProvider.OPENAI,
+    ],
+    LLMRole.INTENT: [
+        LLMProvider.OLLAMA,
+        LLMProvider.GEMINI,
+        LLMProvider.OPENAI,
+        LLMProvider.ANTHROPIC,
+    ],
+    LLMRole.MODE_DETECTION: [
+        LLMProvider.OLLAMA,
+        LLMProvider.GEMINI,
+        LLMProvider.OPENAI,
+        LLMProvider.ANTHROPIC,
+    ],
+    LLMRole.ALEXA: [
+        LLMProvider.OLLAMA,
+        LLMProvider.GEMINI,
+        LLMProvider.OPENAI,
+        LLMProvider.ANTHROPIC,
+    ],
+    LLMRole.LEARNING: [
+        LLMProvider.OLLAMA,
+        LLMProvider.ANTHROPIC,
+        LLMProvider.GEMINI,
+        LLMProvider.OPENAI,
+    ],
+    LLMRole.AUTOMATION: [
+        LLMProvider.OLLAMA,
+        LLMProvider.GEMINI,
+        LLMProvider.OPENAI,
+        LLMProvider.ANTHROPIC,
+    ],
+}
+
+# Fast roles that benefit from smaller/faster cloud models (e.g., Claude Haiku)
+_FAST_ROLES = {
+    LLMRole.INTENT,
+    LLMRole.MODE_DETECTION,
+    LLMRole.ALEXA,
+    LLMRole.AUTOMATION,
 }
 
 # Default temperature per role
@@ -57,6 +130,8 @@ TEMPERATURE_MAP = {
     LLMRole.MODE_DETECTION: 0.0,
     LLMRole.ALEXA: 0.7,
     LLMRole.DEV_TASK: 0.3,
+    LLMRole.SEARCH: 0.3,
+    LLMRole.AUTOMATION: 0.0,
 }
 
 # Default max_tokens per role
@@ -67,31 +142,96 @@ MAX_TOKENS_MAP = {
     LLMRole.MODE_DETECTION: 10,
     LLMRole.ALEXA: 250,
     LLMRole.DEV_TASK: 4000,
+    LLMRole.SEARCH: 700,
+    LLMRole.AUTOMATION: 500,
 }
+
+_PLACEHOLDER_KEYS = {"", "sk-placeholder", "change-me", "your-api-key", "placeholder"}
+
+# Lightweight in-process metrics for observability
+llm_metrics: dict[str, Counter] = {
+    "calls": Counter(),
+    "errors": Counter(),
+    "fallbacks": Counter(),
+}
+
+
+def get_llm_metrics() -> dict[str, dict[str, int]]:
+    """Return a JSON-serializable snapshot of LLM provider counters."""
+    return {
+        "calls": dict(llm_metrics["calls"]),
+        "errors": dict(llm_metrics["errors"]),
+        "fallbacks": dict(llm_metrics["fallbacks"]),
+    }
+
+
+def _is_valid_api_key(key: str | None, min_len: int = 10) -> bool:
+    """Check whether an API key looks genuinely configured."""
+    if not key:
+        return False
+    stripped = key.strip()
+    if stripped.lower() in _PLACEHOLDER_KEYS:
+        return False
+    if len(stripped) < min_len:
+        return False
+    return True
 
 
 def _is_ollama_configured() -> bool:
     """Check if Ollama is configured in settings."""
-    return bool(settings.ollama_base_url and settings.llm_provider == "ollama")
+    provider = (settings.llm_provider or "").strip().lower()
+    return bool(settings.ollama_base_url and provider in ("ollama", "auto"))
 
 
 def _is_openai_configured() -> bool:
     """Check if OpenAI API key is configured and valid."""
     key = settings.openai_api_key
-    if not key or key.strip() == "":
-        return False
-    if key in ("sk-placeholder", "change-me"):
+    if not _is_valid_api_key(key):
         return False
     if key.startswith("sk-") and len(key) < 30:
         return False
     return True
 
 
-async def check_ollama_health() -> bool:
-    """Check if Ollama server is reachable and responding.
+def _is_anthropic_configured() -> bool:
+    """Check if Anthropic (Claude) API key is configured and valid."""
+    return _is_valid_api_key(getattr(settings, "anthropic_api_key", ""), min_len=16)
 
-    Returns True if healthy, False otherwise.
-    """
+
+def _is_gemini_configured() -> bool:
+    """Check if Google Gemini API key is configured and valid."""
+    return _is_valid_api_key(getattr(settings, "gemini_api_key", ""), min_len=16)
+
+
+def _is_provider_configured(provider: LLMProvider) -> bool:
+    """Return True if the specified provider has valid credentials/config."""
+    if provider == LLMProvider.OLLAMA:
+        return bool(settings.ollama_base_url)
+    if provider == LLMProvider.OPENAI:
+        return _is_openai_configured()
+    if provider == LLMProvider.ANTHROPIC:
+        return _is_anthropic_configured()
+    if provider == LLMProvider.GEMINI:
+        return _is_gemini_configured()
+    return False
+
+
+def get_configured_providers() -> list[LLMProvider]:
+    """Return all providers currently configured in settings."""
+    configured: list[LLMProvider] = []
+    if _is_ollama_configured():
+        configured.append(LLMProvider.OLLAMA)
+    if _is_anthropic_configured():
+        configured.append(LLMProvider.ANTHROPIC)
+    if _is_gemini_configured():
+        configured.append(LLMProvider.GEMINI)
+    if _is_openai_configured():
+        configured.append(LLMProvider.OPENAI)
+    return configured
+
+
+async def check_ollama_health() -> bool:
+    """Check if Ollama server is reachable and responding."""
     try:
         async with httpx.AsyncClient(timeout=5.0) as client:
             response = await client.get(f"{settings.ollama_base_url}/api/tags")
@@ -101,10 +241,7 @@ async def check_ollama_health() -> bool:
 
 
 async def list_ollama_models() -> list[str]:
-    """List models available in the Ollama instance.
-
-    Returns list of model names, empty list on error.
-    """
+    """List models available in the Ollama instance."""
     try:
         async with httpx.AsyncClient(timeout=10.0) as client:
             response = await client.get(f"{settings.ollama_base_url}/api/tags")
@@ -117,10 +254,7 @@ async def list_ollama_models() -> list[str]:
 
 
 async def pull_ollama_model(model_name: str) -> bool:
-    """Pull a model in Ollama (download if not present).
-
-    Returns True if successful, False otherwise.
-    """
+    """Pull a model in Ollama (download if not present)."""
     try:
         async with httpx.AsyncClient(timeout=600.0) as client:
             response = await client.post(
@@ -138,13 +272,9 @@ def _create_ollama_llm(
     temperature: float | None = None,
     max_tokens: int | None = None,
 ) -> BaseChatModel:
-    """Create a ChatOllama instance for the given role.
-
-    Uses langchain-community's ChatOllama which communicates via Ollama's API.
-    """
+    """Create a ChatOllama instance for the given role."""
     from langchain_community.chat_models import ChatOllama
 
-    # Allow override per role from settings
     model = getattr(settings, f"ollama_model_{role.value}", None)
     if not model:
         model = settings.ollama_model or OLLAMA_MODEL_MAP[role]
@@ -166,7 +296,7 @@ def _create_openai_llm(
     max_tokens: int | None = None,
 ) -> ChatOpenAI:
     """Create a ChatOpenAI instance for the given role."""
-    model = "gpt-4o-mini"
+    model = getattr(settings, "openai_model", "gpt-4o-mini") or "gpt-4o-mini"
     temp = TEMPERATURE_MAP[role] if temperature is None else temperature
     tokens = MAX_TOKENS_MAP[role] if max_tokens is None else max_tokens
 
@@ -178,16 +308,196 @@ def _create_openai_llm(
     )
 
 
-def get_active_provider() -> LLMProvider:
-    """Determine which LLM provider is currently active.
+def _create_anthropic_llm(
+    role: LLMRole,
+    temperature: float | None = None,
+    max_tokens: int | None = None,
+) -> BaseChatModel:
+    """Create a ChatAnthropic (Claude) instance for the given role."""
+    from langchain_anthropic import ChatAnthropic
 
-    Priority: ollama (if configured) → openai (if key valid) → mock
+    if role in _FAST_ROLES:
+        model = getattr(settings, "anthropic_fast_model", "claude-3-5-haiku-latest") or "claude-3-5-haiku-latest"
+    else:
+        model = getattr(settings, "anthropic_model", "claude-3-5-sonnet-latest") or "claude-3-5-sonnet-latest"
+
+    temp = TEMPERATURE_MAP[role] if temperature is None else temperature
+    tokens = MAX_TOKENS_MAP[role] if max_tokens is None else max_tokens
+
+    return ChatAnthropic(
+        model=model,
+        temperature=temp,
+        anthropic_api_key=settings.anthropic_api_key,
+        max_tokens=tokens,
+    )
+
+
+def _create_gemini_llm(
+    role: LLMRole,
+    temperature: float | None = None,
+    max_tokens: int | None = None,
+) -> BaseChatModel:
+    """Create a ChatGoogleGenerativeAI (Gemini) instance for the given role."""
+    from langchain_google_genai import ChatGoogleGenerativeAI
+
+    model = getattr(settings, "gemini_model", "gemini-2.0-flash") or "gemini-2.0-flash"
+    temp = TEMPERATURE_MAP[role] if temperature is None else temperature
+    tokens = MAX_TOKENS_MAP[role] if max_tokens is None else max_tokens
+
+    return ChatGoogleGenerativeAI(
+        model=model,
+        temperature=temp,
+        google_api_key=settings.gemini_api_key,
+        max_output_tokens=tokens,
+    )
+
+
+_PROVIDER_CREATORS = {
+    LLMProvider.OLLAMA: _create_ollama_llm,
+    LLMProvider.ANTHROPIC: _create_anthropic_llm,
+    LLMProvider.GEMINI: _create_gemini_llm,
+    LLMProvider.OPENAI: _create_openai_llm,
+}
+
+
+def _parse_provider_name(name: str | None) -> LLMProvider | None:
+    """Parse a provider string into an LLMProvider enum value."""
+    if not name:
+        return None
+    normalized = name.strip().lower()
+    if normalized in ("claude", "anthropic"):
+        return LLMProvider.ANTHROPIC
+    if normalized in ("google", "gemini"):
+        return LLMProvider.GEMINI
+    for p in LLMProvider:
+        if p.value == normalized:
+            return p
+    return None
+
+
+def _get_fallback_chain() -> list[LLMProvider]:
+    """Parse configured fallback order from settings."""
+    raw = getattr(settings, "llm_fallback_order", "ollama,anthropic,gemini,openai") or ""
+    order: list[LLMProvider] = []
+    for part in raw.split(","):
+        parsed = _parse_provider_name(part)
+        if parsed and parsed != LLMProvider.MOCK and parsed not in order:
+            order.append(parsed)
+    for default_p in (LLMProvider.OLLAMA, LLMProvider.ANTHROPIC, LLMProvider.GEMINI, LLMProvider.OPENAI):
+        if default_p not in order:
+            order.append(default_p)
+    return order
+
+
+def get_provider_chain_for_role(role: LLMRole) -> list[LLMProvider]:
+    """Compute the ordered list of configured providers to try for a given role.
+
+    Resolution order:
+    1. Explicit per-role override (`LLM_PROVIDER_<ROLE>`), if configured
+    2. If `settings.llm_provider == "auto"` (and routing enabled): `DEFAULT_ROLE_ROUTING[role]`
+    3. If `settings.llm_provider` is an explicit provider (e.g. `ollama`, `anthropic`, `gemini`, `openai`):
+       that provider first, followed by other configured providers in `llm_fallback_order`
+    4. Fallback: all configured providers in `llm_fallback_order`
     """
+    candidates: list[LLMProvider] = []
+
+    # 1. Per-role override
+    role_override_raw = getattr(settings, f"llm_provider_{role.value}", "")
+    role_override = _parse_provider_name(role_override_raw)
+    if role_override and role_override != LLMProvider.MOCK:
+        candidates.append(role_override)
+
+    # 2. Global provider mode
+    global_mode = (settings.llm_provider or "").strip().lower()
+    if global_mode == "auto" and getattr(settings, "llm_routing_enabled", True):
+        for p in DEFAULT_ROLE_ROUTING.get(role, _get_fallback_chain()):
+            if p not in candidates:
+                candidates.append(p)
+    else:
+        explicit = _parse_provider_name(global_mode)
+        if explicit and explicit != LLMProvider.MOCK and explicit not in candidates:
+            candidates.append(explicit)
+        for p in _get_fallback_chain():
+            if p not in candidates:
+                candidates.append(p)
+
+    # Filter to only providers that are actually configured
+    result: list[LLMProvider] = []
+    for p in candidates:
+        if p == LLMProvider.OLLAMA:
+            # Ollama is only eligible if explicitly selected, in auto mode, or override
+            if _is_ollama_configured() or role_override == LLMProvider.OLLAMA:
+                result.append(p)
+        elif _is_provider_configured(p):
+            result.append(p)
+
+    return result
+
+
+def get_routing_table() -> dict[str, list[str]]:
+    """Return the active provider fallback chain for every LLMRole."""
+    return {
+        role.value: [p.value for p in get_provider_chain_for_role(role)]
+        for role in LLMRole
+    }
+
+
+def get_active_provider() -> LLMProvider:
+    """Determine which primary LLM provider is currently active.
+
+    Respects explicit `settings.llm_provider` when configured; otherwise selects
+    the first configured provider in fallback order, or `LLMProvider.MOCK`.
+    """
+    global_mode = (settings.llm_provider or "").strip().lower()
+
+    if global_mode == "mock":
+        return LLMProvider.MOCK
+
+    explicit = _parse_provider_name(global_mode)
+    if explicit == LLMProvider.OLLAMA and _is_ollama_configured():
+        return LLMProvider.OLLAMA
+    if explicit in (LLMProvider.ANTHROPIC, LLMProvider.GEMINI, LLMProvider.OPENAI):
+        if _is_provider_configured(explicit):
+            return explicit
+
     if _is_ollama_configured():
         return LLMProvider.OLLAMA
+    if _is_anthropic_configured():
+        return LLMProvider.ANTHROPIC
+    if _is_gemini_configured():
+        return LLMProvider.GEMINI
     if _is_openai_configured():
         return LLMProvider.OPENAI
     return LLMProvider.MOCK
+
+
+def get_fallback_llms(
+    role: LLMRole,
+    temperature: float | None = None,
+    max_tokens: int | None = None,
+) -> list[tuple[LLMProvider, BaseChatModel]]:
+    """Instantiate all available LLM clients for `role` in priority/fallback order."""
+    if (settings.llm_provider or "").strip().lower() == "mock":
+        return []
+
+    chain = get_provider_chain_for_role(role)
+    instances: list[tuple[LLMProvider, BaseChatModel]] = []
+    for provider in chain:
+        creator = _PROVIDER_CREATORS.get(provider)
+        if creator is None:
+            continue
+        try:
+            llm = creator(role, temperature=temperature, max_tokens=max_tokens)
+            instances.append((provider, llm))
+        except Exception as e:
+            logger.warning(
+                "Failed to instantiate %s LLM for role=%s: %s",
+                provider.value,
+                role.value,
+                e,
+            )
+            llm_metrics["errors"][provider.value] += 1
+    return instances
 
 
 def get_llm(
@@ -195,28 +505,116 @@ def get_llm(
     temperature: float | None = None,
     max_tokens: int | None = None,
 ) -> Optional[BaseChatModel]:
-    """Get the appropriate LLM instance for the given role.
+    """Get the primary LLM instance for the given role (with instantiation fallback).
 
-    Returns None if only mock mode is available (caller should handle mock logic).
-    Falls back through providers: Ollama → OpenAI → None (mock).
+    Returns None if only mock mode is available.
     """
-    provider = get_active_provider()
+    candidates = get_fallback_llms(role, temperature=temperature, max_tokens=max_tokens)
+    if not candidates:
+        return None
+    return candidates[0][1]
 
-    if provider == LLMProvider.OLLAMA:
+
+async def invoke_with_fallback(
+    role: LLMRole,
+    messages: list[Any],
+    temperature: float | None = None,
+    max_tokens: int | None = None,
+) -> tuple[Any, LLMProvider]:
+    """Invoke an LLM for `role`, automatically failing over to backup providers on error.
+
+    Returns:
+        Tuple of (LLM response object, provider that succeeded).
+
+    Raises:
+        RuntimeError: If no real LLM provider is configured or all providers failed.
+    """
+    candidates = get_fallback_llms(role, temperature=temperature, max_tokens=max_tokens)
+    if not candidates:
+        raise RuntimeError(f"No LLM provider available for role '{role.value}'")
+
+    last_error: Exception | None = None
+    for idx, (provider, llm) in enumerate(candidates):
+        if idx > 0:
+            llm_metrics["fallbacks"][f"{role.value}->{provider.value}"] += 1
+            logger.warning(
+                "Failing over role=%s to fallback provider=%s",
+                role.value,
+                provider.value,
+            )
         try:
-            return _create_ollama_llm(role, temperature=temperature, max_tokens=max_tokens)
+            llm_metrics["calls"][provider.value] += 1
+            response = await llm.ainvoke(messages)
+            return response, provider
         except Exception as e:
-            logger.warning("Failed to create Ollama LLM for %s, falling back: %s", role, e)
-            # Fall through to OpenAI
-            if _is_openai_configured():
-                return _create_openai_llm(role, temperature=temperature, max_tokens=max_tokens)
-            return None
+            last_error = e
+            llm_metrics["errors"][provider.value] += 1
+            logger.warning(
+                "Provider %s failed for role=%s: %s",
+                provider.value,
+                role.value,
+                e,
+            )
 
-    if provider == LLMProvider.OPENAI:
-        return _create_openai_llm(role, temperature=temperature, max_tokens=max_tokens)
+    raise RuntimeError(
+        f"All LLM providers failed for role '{role.value}': {last_error}"
+    ) from last_error
 
-    # Mock mode
-    return None
+
+async def stream_with_fallback(
+    role: LLMRole,
+    messages: list[Any],
+    temperature: float | None = None,
+    max_tokens: int | None = None,
+) -> AsyncIterator[tuple[str, LLMProvider]]:
+    """Stream text chunks from an LLM for `role` with automatic provider failover.
+
+    Failover occurs cleanly if a provider fails before yielding any chunk.
+    """
+    candidates = get_fallback_llms(role, temperature=temperature, max_tokens=max_tokens)
+    if not candidates:
+        raise RuntimeError(f"No LLM provider available for streaming role '{role.value}'")
+
+    last_error: Exception | None = None
+    for idx, (provider, llm) in enumerate(candidates):
+        if idx > 0:
+            llm_metrics["fallbacks"][f"{role.value}->{provider.value}"] += 1
+            logger.warning(
+                "Failing over stream role=%s to fallback provider=%s",
+                role.value,
+                provider.value,
+            )
+        yielded_any = False
+        try:
+            llm_metrics["calls"][provider.value] += 1
+            async for chunk in llm.astream(messages):
+                text = getattr(chunk, "content", "")
+                if isinstance(text, list):
+                    # Anthropic/Gemini may return structured content blocks
+                    text = "".join(
+                        part.get("text", "") if isinstance(part, dict) else str(part)
+                        for part in text
+                    )
+                if text:
+                    yielded_any = True
+                    yield text, provider
+            return
+        except Exception as e:
+            last_error = e
+            llm_metrics["errors"][provider.value] += 1
+            logger.warning(
+                "Streaming failed on provider %s for role=%s: %s",
+                provider.value,
+                role.value,
+                e,
+            )
+            if yielded_any:
+                # Mid-stream failure: cannot cleanly replay partial output
+                raise
+
+    raise RuntimeError(
+        f"All LLM providers failed streaming for role '{role.value}': {last_error}"
+    ) from last_error
 
 
 def is_mock_mode() -> bool:
@@ -257,3 +655,13 @@ def get_dev_task_llm(
 ) -> Optional[BaseChatModel]:
     """Get LLM for Kiro dev_task spec generation."""
     return get_llm(LLMRole.DEV_TASK, temperature=temperature, max_tokens=max_tokens)
+
+
+def get_search_llm() -> Optional[BaseChatModel]:
+    """Get LLM for web search synthesis."""
+    return get_llm(LLMRole.SEARCH)
+
+
+def get_automation_llm() -> Optional[BaseChatModel]:
+    """Get LLM for natural-language automation extraction."""
+    return get_llm(LLMRole.AUTOMATION)

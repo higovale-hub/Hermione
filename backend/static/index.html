@@ -125,6 +125,13 @@
                     </svg>
                     <span class="hidden md:inline text-sm">Dispositivos</span>
                 </button>
+                <button onclick="window.App.navigate('routines')" data-nav="routines"
+                    class="nav-btn flex items-center gap-3 px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 transition-colors">
+                    <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                    </svg>
+                    <span class="hidden md:inline text-sm">Rotinas</span>
+                </button>
                 <button onclick="window.App.navigate('status')" data-nav="status"
                     class="nav-btn flex items-center gap-3 px-4 py-3 text-gray-400 hover:text-white hover:bg-gray-700 transition-colors">
                     <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -186,6 +193,34 @@
                     </div>
                 </div>
 
+                <!-- ROUTINES VIEW -->
+                <div id="view-routines" class="view hidden flex-1 flex-col overflow-y-auto p-6">
+                    <div class="flex items-center justify-between mb-6">
+                        <h2 class="text-xl font-semibold">Rotinas & Automações</h2>
+                        <button onclick="window.Routines.refresh()" class="text-sm text-hermione-400 hover:text-hermione-300">Atualizar</button>
+                    </div>
+                    <div class="bg-gray-800 border border-gray-700 rounded-xl p-4 mb-6">
+                        <h3 class="text-sm font-medium text-gray-300 mb-3">Nova Rotina por Horário</h3>
+                        <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+                            <input id="routine-name" type="text" placeholder="Ex: Ligar luz da sala"
+                                class="bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-sm text-white">
+                            <input id="routine-time" type="time" value="18:00"
+                                class="bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-sm text-white">
+                            <input id="routine-device" type="text" placeholder="device_id (ex: luz_sala)"
+                                class="bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-sm text-white">
+                            <div class="flex gap-2">
+                                <select id="routine-action" class="flex-1 bg-gray-700 border border-gray-600 rounded-lg px-3 py-2 text-sm text-white">
+                                    <option value="turn_on">Ligar</option>
+                                    <option value="turn_off">Desligar</option>
+                                </select>
+                                <button onclick="window.Routines.createFromForm()"
+                                    class="px-4 py-2 bg-hermione-600 hover:bg-hermione-700 text-white text-sm rounded-lg">Criar</button>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="routines-list" class="space-y-3"></div>
+                </div>
+
                 <!-- STATUS VIEW -->
                 <div id="view-status" class="view hidden flex-1 overflow-y-auto p-6">
                     <h2 class="text-xl font-semibold mb-6">Status do Sistema</h2>
@@ -213,6 +248,7 @@
     <script src="/js/voice.js"></script>
     <script src="/js/chat.js"></script>
     <script src="/js/devices.js"></script>
+    <script src="/js/routines.js"></script>
     <script src="/js/app.js"></script>
 </body>
 </html>

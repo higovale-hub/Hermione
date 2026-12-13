@@ -75,13 +75,39 @@ services:
       start_period: 5s
     restart: unless-stopped
 
-  # MQTT Broker (Mosquitto)
+  # Automated Daily PostgreSQL Backups
+  postgres-backup:
+    image: postgres:16-alpine
+    environment:
+      PGHOST: postgres
+      PGDATABASE: hermione
+      PGUSER: ${DB_USER}
+      PGPASSWORD: ${DB_PASSWORD}
+      BACKUP_DIR: /backups
+      RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+    volumes:
+      - postgres_backups:/backups
+      - ./scripts/backup-postgres.sh:/usr/local/bin/backup-postgres.sh:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: >
+      sh -c "while true; do
+        sh /usr/local/bin/backup-postgres.sh || echo '[backup] Warning: backup run failed';
+        sleep $${BACKUP_INTERVAL_SECONDS:-86400};
+      done"
+    restart: unless-stopped
+
+  # MQTT Broker (Mosquitto with TLS on 8883)
   mosquitto:
     image: eclipse-mosquitto:2
     ports:
       - "1883:1883"
+      - "8883:8883"
     volumes:
       - ./mosquitto/config:/mosquitto/config
+      - ./mosquitto/certs:/mosquitto/certs:ro
       - mosquitto_data:/mosquitto/data
     healthcheck:
       test: ["CMD-SHELL", "mosquitto_sub -t '$$SYS/broker/uptime' -C 1 -W 3"]
@@ -93,6 +119,7 @@ services:
 
 volumes:
   postgres_data:
+  postgres_backups:
   redis_data:
   mosquitto_data:
   caddy_data:

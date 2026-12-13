@@ -49,5 +49,9 @@ docker-compose.override.yml
 # Secrets
 *.pem
 *.key
+*.crt
+*.srl
+infra/mosquitto/certs/
+infra/backups/
 credentials.json
 config_local.h

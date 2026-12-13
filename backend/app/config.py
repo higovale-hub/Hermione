@@ -25,13 +25,40 @@ class Settings(BaseSettings):
     mqtt_broker_port: int = 1883
     mqtt_username: str = ""
     mqtt_password: str = ""
+    mqtt_use_tls: bool = False
+    mqtt_ca_certs: str = ""
+    mqtt_tls_insecure: bool = False
 
-    # LLM Provider (ollama, openai, or auto)
+    # LLM Provider (ollama, openai, anthropic, gemini, or auto)
     llm_provider: str = "ollama"
+    llm_fallback_order: str = "ollama,anthropic,gemini,openai"
+    llm_routing_enabled: bool = True
 
     # OpenAI
     openai_api_key: str = ""
+    openai_model: str = "gpt-4o-mini"
+
+    # Anthropic (Claude)
     anthropic_api_key: str = ""
+    anthropic_model: str = "claude-3-5-sonnet-latest"
+    anthropic_fast_model: str = "claude-3-5-haiku-latest"
+
+    # Google Gemini
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.0-flash"
+
+    # Optional per-role provider overrides (e.g., LLM_PROVIDER_DEV_TASK=anthropic)
+    llm_provider_intent: str = ""
+    llm_provider_conversation: str = ""
+    llm_provider_learning: str = ""
+    llm_provider_mode: str = ""
+    llm_provider_alexa: str = ""
+    llm_provider_dev_task: str = ""
+    llm_provider_search: str = ""
+    llm_provider_automation: str = ""
+
+    # Web Search (optional Tavily API key; falls back to DuckDuckGo + Wikipedia)
+    tavily_api_key: str = ""
 
     # Ollama (Local LLaMA)
     ollama_base_url: str = "http://ollama:11434"
@@ -40,6 +67,10 @@ class Settings(BaseSettings):
     ollama_model_conversation: str = ""
     ollama_model_learning: str = ""
     ollama_model_mode: str = ""
+    ollama_model_alexa: str = ""
+    ollama_model_dev_task: str = ""
+    ollama_model_search: str = ""
+    ollama_model_automation: str = ""
 
     # Voice
     elevenlabs_api_key: str = ""

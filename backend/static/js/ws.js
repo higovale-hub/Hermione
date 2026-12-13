@@ -11,7 +11,7 @@ window.WS = (() => {
         if (!token) return;
 
         const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-        const wsUrl = `${protocol}//${window.location.host}/api/v1/conversation/ws?token=${token}`;
+        const wsUrl = `${protocol}//${window.location.host}/api/v1/conversation/ws?token=${encodeURIComponent(token)}&stream=true`;
 
         try {
             socket = new WebSocket(wsUrl);

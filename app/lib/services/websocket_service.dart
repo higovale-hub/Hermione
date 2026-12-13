@@ -91,7 +91,7 @@ class WebSocketService {
     if (_channel == null || !_isConnected) {
       throw WebSocketNotConnectedException();
     }
-    _channel!.sink.add(jsonEncode({'content': content}));
+    _channel!.sink.add(jsonEncode({'content': content, 'stream': true}));
   }
 
   /// Disconnects from the WebSocket and stops reconnection attempts.
@@ -116,7 +116,7 @@ class WebSocketService {
     try {
       final scheme = ApiConfig.wsUrl.startsWith('wss') ? 'wss' : 'ws';
       final uri = Uri.parse(
-        '$scheme://$_host${ApiConfig.wsPath}?token=$_token',
+        '$scheme://$_host${ApiConfig.wsPath}?token=$_token&stream=true',
       );
 
       pendingChannel = WebSocketChannel.connect(uri);

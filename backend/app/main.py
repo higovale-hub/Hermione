@@ -98,12 +98,15 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning("LLM provider initialization check failed: %s", e)
 
-    # Create MQTTManager instance from settings
+    # Create MQTTManager instance from settings (supports TLS on port 8883)
     mqtt_manager = MQTTManager(
         host=settings.mqtt_broker_host,
         port=settings.mqtt_broker_port,
         username=settings.mqtt_username,
         password=settings.mqtt_password,
+        use_tls=settings.mqtt_use_tls,
+        ca_certs=settings.mqtt_ca_certs,
+        tls_insecure=settings.mqtt_tls_insecure,
     )
     set_mqtt_manager(mqtt_manager)
     _mqtt_manager = mqtt_manager

@@ -1,9 +1,10 @@
 """Agent Core - Orquestrador de conversação com LangGraph."""
 
+from collections.abc import AsyncIterator
 import json
 import logging
 import uuid
-from typing import TypedDict
+from typing import Any, TypedDict
 
 import redis.asyncio as aioredis
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
@@ -17,6 +18,7 @@ from app.core.llm_provider import (
     get_conversation_llm,
     get_mode_detection_llm,
     is_mock_mode,
+    stream_with_fallback,
     LLMRole,
 )
 
@@ -144,14 +146,26 @@ async def classify_intent_node(state: AgentState) -> AgentState:
         return state
 
     # Mock mode: keyword-based intent classification
-    # Priority order: IoT first (Requirement 1.6), then dev_task (Requirement 1.7), then conversation
+    # Priority: explicit automation → IoT (Requirement 1.6) → dev_task (Requirement 1.7) → search → conversation
     if is_mock_mode():
         msg_lower = user_text.lower()
+        automation_keywords = [
+            "rotina", "automação", "automacao", "agendamento",
+            "todo dia às", "todos os dias às",
+        ]
         iot_keywords = ["liga", "desliga", "acende", "apaga", "brilho", "dispositivo", "luz", "lâmpada", "ventilador"]
-        if any(kw in msg_lower for kw in iot_keywords):
+        search_keywords = [
+            "pesquise", "pesquisar", "buscar na internet", "busca na web",
+            "procure sobre", "previsão do tempo", "cotação do",
+        ]
+        if any(kw in msg_lower for kw in automation_keywords):
+            state["intent"] = "automation"
+        elif any(kw in msg_lower for kw in iot_keywords):
             state["intent"] = "iot_command"
         elif any(kw in msg_lower for kw in DEV_TASK_KEYWORDS):
             state["intent"] = "dev_task"
+        elif any(kw in msg_lower for kw in search_keywords):
+            state["intent"] = "search"
         else:
             state["intent"] = "conversation"
         return state
@@ -567,16 +581,12 @@ class AgentResponse(BaseModel):
 def route_by_intent(state: AgentState) -> str:
     """Route to the appropriate handler node based on classified intent.
 
-    Routes iot_command to the IoT handler, dev_task to the dev task handler,
-    and everything else (conversation, search, automation) to the conversation
-    handler as fallback.
+    Routes iot_command, dev_task, search, and automation to their dedicated
+    nodes, and defaults unknown/conversation intents to the conversation node.
     """
     intent = state.get("intent", "conversation")
-    if intent == "iot_command":
-        return "iot_command"
-    if intent == "dev_task":
-        return "dev_task"
-    # For search, automation, and conversation → route to conversation as fallback
+    if intent in ("iot_command", "dev_task", "search", "automation"):
+        return intent
     return "conversation"
 
 
@@ -618,11 +628,14 @@ def _build_graph() -> StateGraph:
     """Build and return the compiled LangGraph StateGraph for Hermione.
 
     Graph structure:
-      identify_person → classify → (route_by_intent) → conversation | iot_command | dev_task → store → END
+      identify_person → classify → (route_by_intent) →
+        conversation | iot_command | dev_task | search | automation → store → END
     """
+    from app.core.automation import handle_automation_node
     from app.core.context import store_context_node
-    from app.core.identity import identify_person_node
     from app.core.dev_task import handle_dev_task_node
+    from app.core.identity import identify_person_node
+    from app.core.search import handle_search_node
 
     graph = StateGraph(AgentState)
     graph.add_node("identify_person", identify_person_node)
@@ -630,6 +643,8 @@ def _build_graph() -> StateGraph:
     graph.add_node("conversation", handle_conversation_node)
     graph.add_node("iot_command", handle_iot_command_node)
     graph.add_node("dev_task", handle_dev_task_node)
+    graph.add_node("search", handle_search_node)
+    graph.add_node("automation", handle_automation_node)
     graph.add_node("store", store_context_node)
 
     graph.set_entry_point("identify_person")
@@ -638,10 +653,14 @@ def _build_graph() -> StateGraph:
         "conversation": "conversation",
         "iot_command": "iot_command",
         "dev_task": "dev_task",
+        "search": "search",
+        "automation": "automation",
     })
     graph.add_edge("conversation", "store")
     graph.add_edge("iot_command", "store")
     graph.add_edge("dev_task", "store")
+    graph.add_edge("search", "store")
+    graph.add_edge("automation", "store")
     graph.add_edge("store", END)
 
     return graph.compile()
@@ -718,3 +737,191 @@ async def process_message(
         intent=intent,
         personality_mode=personality_mode,
     )
+
+
+async def _build_conversation_prompt_messages(
+    state: AgentState,
+    user_text: str,
+    mode: str,
+) -> list[Any]:
+    """Build System + history + Human messages for conversational streaming."""
+    from sqlalchemy import select
+    from app.core.personality import build_default_prompt_with_mode, build_dynamic_prompt
+    from app.models.database import async_session as db_session
+    from app.models.learned_fact import LearnedFact
+    from app.models.person import Person
+
+    person_id = state.get("person_id")
+    if person_id:
+        try:
+            async with db_session() as session:
+                result = await session.execute(select(Person).where(Person.id == person_id))
+                person = result.scalar_one_or_none()
+                if person:
+                    facts_res = await session.execute(
+                        select(LearnedFact).where(LearnedFact.person_id == person_id)
+                    )
+                    facts = list(facts_res.scalars().all())
+                    system_prompt = build_dynamic_prompt(person, facts, mode=mode)
+                else:
+                    system_prompt = build_default_prompt_with_mode(mode)
+        except Exception:
+            system_prompt = build_default_prompt_with_mode(mode)
+    else:
+        system_prompt = build_default_prompt_with_mode(mode)
+
+    llm_messages: list[Any] = [SystemMessage(content=system_prompt)]
+    for msg in state.get("context", {}).get("messages", []):
+        if isinstance(msg, dict):
+            role = msg.get("role", "user")
+            content = msg.get("content", "")
+            if role == "assistant":
+                llm_messages.append(AIMessage(content=content))
+            elif role == "user":
+                llm_messages.append(HumanMessage(content=content))
+    llm_messages.append(HumanMessage(content=user_text))
+    return llm_messages
+
+
+async def process_message_stream(
+    message: str,
+    user_id: str,
+    conversation_id: str | None = None,
+) -> AsyncIterator[dict[str, Any]]:
+    """Process a user message and yield incremental streaming events for WebSockets.
+
+    Event shapes:
+    - {"type": "start", "conversation_id": ..., "intent": ..., "personality_mode": ...}
+    - {"type": "chunk", "delta": "...", "conversation_id": ..., "intent": ..., "personality_mode": ...}
+    - {"type": "done", "content": "...", "conversation_id": ..., "intent": ..., "personality_mode": ...}
+    """
+    from app.core.context import store_context_node
+    from app.core.identity import identify_person_node
+    from app.core.learning import detect_forget_command, handle_forget_command
+    from app.core.search import build_search_messages, web_search
+
+    if conversation_id is None:
+        conversation_id = str(uuid.uuid4())
+
+    context = await _load_recent_context(user_id, conversation_id)
+    state: AgentState = {
+        "messages": [{"role": "user", "content": message}],
+        "intent": None,
+        "context": context,
+        "user_id": user_id,
+        "conversation_id": conversation_id,
+        "response": None,
+        "person_id": None,
+        "person_name": None,
+        "personality_mode": None,
+    }
+
+    # Fast mock mode or non-streaming intents run through the compiled graph
+    if is_mock_mode():
+        resp = await process_message(message=message, user_id=user_id, conversation_id=conversation_id)
+        yield {
+            "type": "start",
+            "conversation_id": resp.conversation_id,
+            "intent": resp.intent,
+            "personality_mode": resp.personality_mode,
+        }
+        yield {
+            "type": "done",
+            "content": resp.content,
+            "conversation_id": resp.conversation_id,
+            "intent": resp.intent,
+            "personality_mode": resp.personality_mode,
+        }
+        return
+
+    state = await identify_person_node(state)
+    state = await classify_intent_node(state)
+    intent = state.get("intent") or "conversation"
+
+    # Non-streaming action intents run via the compiled graph handler directly
+    if intent not in ("conversation", "search"):
+        resp = await process_message(message=message, user_id=user_id, conversation_id=conversation_id)
+        yield {
+            "type": "start",
+            "conversation_id": resp.conversation_id,
+            "intent": resp.intent,
+            "personality_mode": resp.personality_mode,
+        }
+        yield {
+            "type": "done",
+            "content": resp.content,
+            "conversation_id": resp.conversation_id,
+            "intent": resp.intent,
+            "personality_mode": resp.personality_mode,
+        }
+        return
+
+    # Forget command fast-path
+    if intent == "conversation" and state.get("person_id"):
+        is_forget, _ = detect_forget_command(message)
+        if is_forget:
+            reply = await handle_forget_command(state["person_id"], message)
+            state["response"] = reply
+            state["personality_mode"] = "nerd"
+            await store_context_node(state)
+            yield {
+                "type": "done",
+                "content": reply,
+                "conversation_id": conversation_id,
+                "intent": intent,
+                "personality_mode": "nerd",
+            }
+            return
+
+    if intent == "search":
+        mode = "scientist"
+        state["personality_mode"] = mode
+        results = await web_search(message)
+        state["context"]["last_search_results"] = [r.model_dump() for r in results]
+        llm_messages = build_search_messages(message, results)
+        role = LLMRole.SEARCH
+    else:
+        mode = await _detect_personality_mode(message)
+        state["personality_mode"] = mode
+        llm_messages = await _build_conversation_prompt_messages(state, message, mode)
+        role = LLMRole.CONVERSATION
+
+    yield {
+        "type": "start",
+        "conversation_id": conversation_id,
+        "intent": intent,
+        "personality_mode": mode,
+    }
+
+    chunks: list[str] = []
+    try:
+        async for delta, provider in stream_with_fallback(role, llm_messages):
+            chunks.append(delta)
+            state["context"]["llm_provider"] = provider.value
+            yield {
+                "type": "chunk",
+                "delta": delta,
+                "conversation_id": conversation_id,
+                "intent": intent,
+                "personality_mode": mode,
+            }
+        full_response = "".join(chunks).strip()
+        if not full_response:
+            full_response = "Desculpe, não consegui gerar uma resposta agora."
+    except Exception as e:
+        logger.warning("Streaming failed for conversation %s: %s", conversation_id, e)
+        full_response = (
+            "".join(chunks).strip()
+            or "Desculpe, estou com dificuldades para processar sua mensagem agora. Pode tentar novamente em alguns instantes?"
+        )
+
+    state["response"] = full_response
+    await store_context_node(state)
+
+    yield {
+        "type": "done",
+        "content": full_response,
+        "conversation_id": conversation_id,
+        "intent": intent,
+        "personality_mode": mode,
+    }

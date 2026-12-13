@@ -172,6 +172,9 @@ class ChatNotifier extends StateNotifier<ChatState> {
   /// Whether there are more older messages to load.
   bool _hasMoreOlderMessages = true;
 
+  /// Tracks whether an incremental WebSocket streaming response is active.
+  bool _isStreamingMessage = false;
+
   /// Validates whether a message text is acceptable for sending.
   ///
   /// Returns true if text.trim() has between 1 and 2000 characters.
@@ -401,7 +404,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
     _responseTimeout = null;
   }
 
-  /// Sends a message via WebSocket and starts the response timeout.
+  /// Sends a message via WebSocket (with token streaming) and starts the response timeout.
   void _sendViaWebSocket(String text) {
     try {
       final wsService = _ref.read(webSocketServiceProvider);
@@ -505,18 +508,88 @@ class ChatNotifier extends StateNotifier<ChatState> {
     });
   }
 
-  /// Handles an incoming WebSocket message:
-  /// - Adds assistant message to the list
-  /// - Cancels the response timeout
-  /// - Updates personality mode
-  /// - Enforces message limit
+  /// Handles an incoming WebSocket message (supports both streaming and single-frame):
+  /// - `type == "start"`: prepares streaming metadata (conversationId, personalityMode)
+  /// - `type == "chunk"`: appends incremental token delta to the live assistant message
+  /// - `type == "done"`: finalizes the streamed message and stops loading indicator
+  /// - legacy frame (no `type`): appends full assistant message immediately
   void _handleIncomingMessage(Map<String, dynamic> data) {
-    // Cancel the response timeout (response received)
+    final eventType = data['type'] as String?;
+
+    if (eventType == 'start') {
+      _isStreamingMessage = false;
+      state = state.copyWith(
+        conversationId:
+            data['conversation_id'] as String? ?? state.conversationId,
+      );
+      _updatePersonalityMode(data);
+      return;
+    }
+
+    if (eventType == 'chunk') {
+      // Reset response timeout while chunks are actively flowing
+      _startResponseTimeout();
+      final delta = data['delta'] as String? ?? '';
+      if (delta.isEmpty) return;
+
+      final current = List<ChatMessage>.from(state.messages);
+      if (_isStreamingMessage &&
+          current.isNotEmpty &&
+          current.last.role == 'assistant') {
+        final prev = current.last;
+        current[current.length - 1] = ChatMessage(
+          content: prev.content + delta,
+          role: 'assistant',
+          conversationId:
+              data['conversation_id'] as String? ?? prev.conversationId,
+          intent: data['intent'] as String? ?? prev.intent,
+          personalityMode:
+              data['personality_mode'] as String? ?? prev.personalityMode,
+          timestamp: prev.timestamp,
+        );
+      } else {
+        _isStreamingMessage = true;
+        current.add(
+          ChatMessage(
+            content: delta,
+            role: 'assistant',
+            conversationId:
+                data['conversation_id'] as String? ?? state.conversationId,
+            intent: data['intent'] as String?,
+            personalityMode: data['personality_mode'] as String?,
+            timestamp: DateTime.now(),
+          ),
+        );
+      }
+
+      state = state.copyWith(
+        messages: current,
+        conversationId:
+            data['conversation_id'] as String? ?? state.conversationId,
+      );
+      _updatePersonalityMode(data);
+      _enforceMessageLimit();
+      return;
+    }
+
+    // Cancel the response timeout (final response received)
     _cancelResponseTimeout();
 
-    final message = ChatMessage.fromWebSocket(data);
+    final finalMessage = ChatMessage.fromWebSocket(data);
+    final List<ChatMessage> updatedMessages;
+    if (eventType == 'done' &&
+        _isStreamingMessage &&
+        state.messages.isNotEmpty &&
+        state.messages.last.role == 'assistant') {
+      updatedMessages = List<ChatMessage>.from(state.messages);
+      updatedMessages[updatedMessages.length - 1] = finalMessage;
+    } else {
+      updatedMessages = [...state.messages, finalMessage];
+    }
+    _isStreamingMessage = false;
+
     state = state.copyWith(
-      messages: [...state.messages, message],
+      messages: updatedMessages,
       conversationId:
           data['conversation_id'] as String? ?? state.conversationId,
       isLoading: false,

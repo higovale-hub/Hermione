@@ -44,8 +44,8 @@ class TestRouteByIntent:
         }
         assert route_by_intent(state) == "conversation"
 
-    def test_routes_search_to_conversation_as_fallback(self):
-        """When intent is search, routes to conversation node as fallback."""
+    def test_routes_search_to_search(self):
+        """When intent is search, routes to dedicated search node."""
         state: AgentState = {
             "messages": [],
             "intent": "search",
@@ -54,10 +54,10 @@ class TestRouteByIntent:
             "conversation_id": "c1",
             "response": None,
         }
-        assert route_by_intent(state) == "conversation"
+        assert route_by_intent(state) == "search"
 
-    def test_routes_automation_to_conversation_as_fallback(self):
-        """When intent is automation, routes to conversation node as fallback."""
+    def test_routes_automation_to_automation(self):
+        """When intent is automation, routes to dedicated automation node."""
         state: AgentState = {
             "messages": [],
             "intent": "automation",
@@ -66,7 +66,7 @@ class TestRouteByIntent:
             "conversation_id": "c1",
             "response": None,
         }
-        assert route_by_intent(state) == "conversation"
+        assert route_by_intent(state) == "automation"
 
     def test_routes_none_intent_to_conversation(self):
         """When intent is None, defaults to conversation."""

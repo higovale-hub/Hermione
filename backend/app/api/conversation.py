@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import desc, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.agent import process_message, AgentResponse
+from app.core.agent import process_message, process_message_stream, AgentResponse
 from app.core.auth import get_current_user, verify_token
 from app.models.conversation import Conversation
 from app.models.database import get_db
@@ -262,18 +262,47 @@ async def websocket_conversation(websocket: WebSocket):
             return
 
     conversation_id: str | None = None
+    default_stream = websocket.query_params.get("stream", "").lower() in ("1", "true", "yes")
 
     try:
         while True:
-            data = await websocket.receive_text()
+            raw_data = await websocket.receive_text()
 
             # Ignore empty or whitespace-only messages
-            if not data.strip():
+            if not raw_data.strip():
                 continue
 
-            # Process message through agent core
+            # Support both plain text frames and structured JSON frames
+            message_text = raw_data
+            use_stream = default_stream
+            if raw_data.lstrip().startswith("{"):
+                try:
+                    parsed = json.loads(raw_data)
+                    if isinstance(parsed, dict) and "content" in parsed:
+                        message_text = str(parsed.get("content", ""))
+                        if not message_text.strip():
+                            continue
+                        if "stream" in parsed:
+                            use_stream = bool(parsed["stream"])
+                        if parsed.get("conversation_id"):
+                            conversation_id = str(parsed["conversation_id"])
+                except (json.JSONDecodeError, ValueError):
+                    pass
+
+            if use_stream:
+                async for event in process_message_stream(
+                    message=message_text,
+                    user_id=user_id,
+                    conversation_id=conversation_id,
+                ):
+                    if event.get("conversation_id"):
+                        conversation_id = event["conversation_id"]
+                    await websocket.send_text(json.dumps(event, ensure_ascii=False))
+                continue
+
+            # Legacy single-frame mode (backward compatible)
             agent_response: AgentResponse = await process_message(
-                message=data,
+                message=message_text,
                 user_id=user_id,
                 conversation_id=conversation_id,
             )

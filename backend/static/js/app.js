@@ -38,6 +38,10 @@ window.App = (() => {
             Devices.stopPolling();
         }
 
+        if (view === 'routines') {
+            Routines.refresh();
+        }
+
         if (view === 'status') {
             refreshStatus();
         }
@@ -46,7 +50,10 @@ window.App = (() => {
     async function refreshStatus() {
         const container = document.getElementById('status-content');
         try {
-            const health = await fetch('/health').then(r => r.json());
+            const [health, llm] = await Promise.all([
+                fetch('/health').then(r => r.json()),
+                API.get('/llm/status').catch(() => null),
+            ]);
 
             const serviceCards = Object.entries(health.services || {}).map(([name, status]) => {
                 const isUp = status === 'up';
@@ -61,6 +68,40 @@ window.App = (() => {
                 `;
             }).join('');
 
+            let llmSection = '';
+            if (llm) {
+                const providersHtml = Object.entries(llm.providers || {}).map(([pName, info]) => {
+                    const active = info.configured;
+                    return `
+                        <div class="bg-gray-800 rounded-xl border ${active ? 'border-hermione-700' : 'border-gray-700'} p-3 flex items-center justify-between">
+                            <div>
+                                <div class="font-medium capitalize text-sm">${pName}</div>
+                                <div class="text-xs text-gray-400">${info.model || '-'}</div>
+                            </div>
+                            <span class="text-xs px-2 py-0.5 rounded ${active ? 'bg-hermione-900 text-hermione-200' : 'bg-gray-700 text-gray-400'}">
+                                ${active ? 'Configurado' : 'Inativo'}
+                            </span>
+                        </div>
+                    `;
+                }).join('');
+
+                const routingRows = Object.entries(llm.routing || {}).map(([role, chain]) => `
+                    <div class="flex items-center justify-between text-xs py-1 border-b border-gray-700/60">
+                        <span class="text-gray-300 font-mono">${role}</span>
+                        <span class="text-hermione-300">${chain.length ? chain.join(' → ') : 'mock'}</span>
+                    </div>
+                `).join('');
+
+                llmSection = `
+                    <h3 class="text-sm font-medium text-gray-400 mt-6 mb-3 uppercase tracking-wider">Multi-IA & Roteamento (ativo: ${llm.provider} | modo: ${llm.mode})</h3>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">${providersHtml}</div>
+                    <div class="bg-gray-800 rounded-xl border border-gray-700 p-4">
+                        <div class="text-xs text-gray-400 uppercase mb-2">Cadeia de Fallback por Tarefa</div>
+                        ${routingRows}
+                    </div>
+                `;
+            }
+
             container.innerHTML = `
                 <div class="bg-gray-800 rounded-xl border border-gray-700 p-6 mb-6">
                     <div class="flex items-center gap-3 mb-2">
@@ -73,6 +114,7 @@ window.App = (() => {
                 <div class="space-y-3">
                     ${serviceCards}
                 </div>
+                ${llmSection}
             `;
         } catch (e) {
             container.innerHTML = `

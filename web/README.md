@@ -1,55 +1,14 @@
-# Athena Web Dashboard (Next.js)
+# Hermione Web Dashboard — Arquivado (ver ADR-001)
 
-## Descrição
-Dashboard web para monitoramento e gerenciamento do sistema Athena.
+> **Decisão Arquitetural ([ADR-001](../docs/ADR-001-web-dashboard.md)):**  
+> O painel web oficial da Hermione é mantido e evoluído em **`backend/static/`**, servido diretamente pelo FastAPI em `/`.
 
-## Features
-- Monitoramento de dispositivos em tempo real
-- Logs e analytics de uso
-- Gerenciamento de integrações
-- Configuração de personalidade do agente
-- Visualização de histórico de conversas
+## Recursos disponíveis no painel oficial (`backend/static/`)
+- Autenticação JWT (login e logout)
+- Chat em tempo real com **streaming de tokens via WebSocket** (`?stream=true`), badges de intent (`conversation`, `search`, `automation`, `iot_command`, `dev_task`) e modo de personalidade (`🎮 Nerd`, `🔬 Cientista`, `⚡ Misto`)
+- Gravação e reprodução de voz (Whisper STT + OpenAI TTS)
+- Controle de dispositivos IoT em tempo real
+- Gerenciamento de **Rotinas & Automações** (`/api/v1/routines`)
+- Monitor de **Status & Multi-IA** (`/health` e `/api/v1/llm/status` com roteamento e fallback por tarefa)
 
-## Setup
-
-```bash
-# Instale Node.js 20+
-
-# Instale dependências
-npm install
-
-# Rode em desenvolvimento
-npm run dev
-
-# Build para produção
-npm run build
-npm start
-```
-
-## Stack
-- Next.js 14+ (App Router)
-- React 18+
-- TypeScript
-- TailwindCSS
-- Socket.IO (real-time)
-- shadcn/ui (componentes)
-- Recharts (gráficos)
-
-## Estrutura
-```
-src/
-├── app/
-│   ├── layout.tsx
-│   ├── page.tsx
-│   ├── dashboard/
-│   ├── devices/
-│   ├── conversations/
-│   └── settings/
-├── components/
-│   ├── ui/
-│   └── features/
-├── lib/
-│   ├── api.ts
-│   └── socket.ts
-└── types/
-```
+Este diretório (`web/`) foi mantido apenas como registro histórico da proposta inicial de Next.js; não é necessário subir nenhum serviço Node.js para operar a Hermione.

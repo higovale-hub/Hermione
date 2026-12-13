@@ -1,15 +1,50 @@
 /**
- * Hermione Chat - Message UI and sending
+ * Hermione Chat - Real-time streaming message UI and sending
  */
 window.Chat = (() => {
     let conversationId = null;
+    let streamingEl = null;
+    let streamingText = '';
 
     function init() {
-        // Set up WebSocket message handler
+        // Set up WebSocket message handler (supports streaming + legacy frames)
         WS.onMessage((data) => {
-            hideTyping();
-            addMessage('assistant', data.content, data.intent);
             if (data.conversation_id) conversationId = data.conversation_id;
+
+            if (data.type === 'start') {
+                streamingText = '';
+                streamingEl = null;
+                return;
+            }
+
+            if (data.type === 'chunk') {
+                hideTyping();
+                streamingText += (data.delta || '');
+                if (!streamingEl) {
+                    streamingEl = addMessage('assistant', streamingText, data.intent, data.personality_mode, true);
+                } else {
+                    const p = streamingEl.querySelector('.msg-content');
+                    if (p) p.textContent = streamingText;
+                    const container = document.getElementById('chat-messages');
+                    container.scrollTop = container.scrollHeight;
+                }
+                return;
+            }
+
+            hideTyping();
+            if (data.type === 'done' && streamingEl) {
+                const p = streamingEl.querySelector('.msg-content');
+                if (p) p.textContent = data.content || streamingText;
+                const badges = streamingEl.querySelector('.msg-badges');
+                if (badges) badges.innerHTML = buildBadges(data.intent, data.personality_mode);
+                streamingEl = null;
+                streamingText = '';
+                return;
+            }
+
+            streamingEl = null;
+            streamingText = '';
+            addMessage('assistant', data.content, data.intent, data.personality_mode);
         });
     }
 
@@ -24,7 +59,11 @@ window.Chat = (() => {
 
         // Try WebSocket first, fallback to HTTP
         if (WS.isConnected()) {
-            WS.send(text);
+            WS.send(JSON.stringify({
+                content: text,
+                conversation_id: conversationId,
+                stream: true,
+            }));
         } else {
             try {
                 const resp = await API.postJson('/conversation/message', {
@@ -32,7 +71,7 @@ window.Chat = (() => {
                     conversation_id: conversationId,
                 });
                 hideTyping();
-                addMessage('assistant', resp.content, resp.intent);
+                addMessage('assistant', resp.content, resp.intent, resp.personality_mode);
                 conversationId = resp.conversation_id;
             } catch (e) {
                 hideTyping();
@@ -41,44 +80,60 @@ window.Chat = (() => {
         }
     }
 
-    function addMessage(role, content, intent = null) {
-        const container = document.getElementById('chat-messages');
-        const div = document.createElement('div');
-        div.className = 'chat-msg flex ' + (role === 'user' ? 'justify-end' : 'justify-start');
-
-        let bubbleClass, textClass;
-        if (role === 'user') {
-            bubbleClass = 'bg-hermione-600 text-white';
-            textClass = '';
-        } else if (role === 'system') {
-            bubbleClass = 'bg-red-900/30 border border-red-700 text-red-300';
-            textClass = '';
-        } else {
-            bubbleClass = 'bg-gray-700 text-gray-100';
-            textClass = '';
-        }
-
-        let intentBadge = '';
-        if (intent && role === 'assistant') {
+    function buildBadges(intent, personalityMode) {
+        const parts = [];
+        if (intent) {
             const intentColors = {
                 'iot_command': 'bg-green-800 text-green-300',
                 'conversation': 'bg-blue-800 text-blue-300',
                 'search': 'bg-yellow-800 text-yellow-300',
                 'automation': 'bg-purple-800 text-purple-300',
+                'dev_task': 'bg-pink-800 text-pink-300',
             };
             const color = intentColors[intent] || 'bg-gray-600 text-gray-300';
-            intentBadge = `<span class="inline-block mt-1 text-xs px-2 py-0.5 rounded ${color}">${intent}</span>`;
+            parts.push(`<span class="inline-block text-xs px-2 py-0.5 rounded ${color}">${escapeHtml(intent)}</span>`);
         }
+        if (personalityMode) {
+            const modeLabels = {
+                'nerd': '🎮 Nerd',
+                'scientist': '🔬 Cientista',
+                'mixed': '⚡ Misto',
+            };
+            const label = modeLabels[personalityMode] || personalityMode;
+            parts.push(`<span class="inline-block text-xs px-2 py-0.5 rounded bg-hermione-900/70 text-hermione-200 border border-hermione-700">${escapeHtml(label)}</span>`);
+        }
+        return parts.join(' ');
+    }
+
+    function addMessage(role, content, intent = null, personalityMode = null, isStreaming = false) {
+        const container = document.getElementById('chat-messages');
+        const div = document.createElement('div');
+        div.className = 'chat-msg flex ' + (role === 'user' ? 'justify-end' : 'justify-start');
+
+        let bubbleClass;
+        if (role === 'user') {
+            bubbleClass = 'bg-hermione-600 text-white';
+        } else if (role === 'system') {
+            bubbleClass = 'bg-red-900/30 border border-red-700 text-red-300';
+        } else {
+            bubbleClass = 'bg-gray-700 text-gray-100';
+        }
+
+        const badgesHtml = role === 'assistant' ? buildBadges(intent, personalityMode) : '';
+        const badgesBlock = role === 'assistant'
+            ? `<div class="msg-badges mt-1 flex flex-wrap gap-1">${isStreaming ? '<span class="text-xs text-hermione-300">digitando...</span>' : badgesHtml}</div>`
+            : '';
 
         div.innerHTML = `
             <div class="max-w-[80%] ${bubbleClass} rounded-2xl px-4 py-3 ${role === 'user' ? 'rounded-br-md' : 'rounded-bl-md'}">
-                <p class="text-sm whitespace-pre-wrap">${escapeHtml(content)}</p>
-                ${intentBadge}
+                <p class="msg-content text-sm whitespace-pre-wrap">${escapeHtml(content || '')}</p>
+                ${badgesBlock}
             </div>
         `;
 
         container.appendChild(div);
         container.scrollTop = container.scrollHeight;
+        return div;
     }
 
     function showTyping() {

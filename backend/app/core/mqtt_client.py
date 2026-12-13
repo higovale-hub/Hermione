@@ -4,6 +4,7 @@ import asyncio
 from collections import deque
 import json
 import logging
+import ssl
 from datetime import datetime, timezone
 from typing import Any
 
@@ -47,11 +48,23 @@ class MQTTManager:
     TOPIC_SENSORS = "hermione/devices/+/sensors"
     TOPIC_DISCOVERY = "hermione/devices/discovery"
 
-    def __init__(self, host: str, port: int, username: str = "", password: str = ""):
+    def __init__(
+        self,
+        host: str,
+        port: int,
+        username: str = "",
+        password: str = "",
+        use_tls: bool = False,
+        ca_certs: str = "",
+        tls_insecure: bool = False,
+    ):
         self.host = host
         self.port = port
         self.username = username
         self.password = password
+        self.use_tls = use_tls or port == 8883
+        self.ca_certs = ca_certs
+        self.tls_insecure = tls_insecure
         self._client: aiomqtt.Client | None = None
         self._listen_task: asyncio.Task | None = None
         self._connected: bool = False
@@ -61,6 +74,20 @@ class MQTTManager:
 
         # Bounded sensor readings ring buffer
         self.sensor_readings: deque[dict[str, Any]] = deque(maxlen=MAX_SENSOR_READINGS)
+
+    def _build_tls_context(self) -> ssl.SSLContext | None:
+        """Build an SSLContext for MQTT over TLS (port 8883) when enabled."""
+        if not self.use_tls:
+            return None
+
+        ctx = ssl.create_default_context(
+            cafile=self.ca_certs if self.ca_certs else None
+        )
+        ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+        if self.tls_insecure:
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+        return ctx
 
     async def load_persisted_devices(self) -> int:
         """Load previously persisted devices from PostgreSQL into the registry.
@@ -137,14 +164,19 @@ class MQTTManager:
     # ------------------------------------------------------------------
 
     async def connect(self) -> None:
-        """Conecta ao broker MQTT e inicia loop de escuta."""
+        """Conecta ao broker MQTT (com TLS opcional na porta 8883) e inicia loop de escuta."""
         try:
-            self._client = aiomqtt.Client(
-                hostname=self.host,
-                port=self.port,
-                username=self.username if self.username else None,
-                password=self.password if self.password else None,
-            )
+            tls_context = self._build_tls_context()
+            client_kwargs: dict[str, Any] = {
+                "hostname": self.host,
+                "port": self.port,
+                "username": self.username if self.username else None,
+                "password": self.password if self.password else None,
+            }
+            if tls_context is not None:
+                client_kwargs["tls_context"] = tls_context
+
+            self._client = aiomqtt.Client(**client_kwargs)
             await self._client.__aenter__()
             self._connected = True
 
@@ -154,9 +186,10 @@ class MQTTManager:
             await self._client.subscribe(self.TOPIC_DISCOVERY)
 
             logger.info(
-                "MQTT connected to %s:%d and subscribed to device topics",
+                "MQTT connected to %s:%d (tls=%s) and subscribed to device topics",
                 self.host,
                 self.port,
+                self.use_tls,
             )
 
             # Start message dispatch loop
