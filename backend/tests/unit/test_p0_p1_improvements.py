@@ -172,3 +172,83 @@ class TestRoutineValidationAndEvaluator:
         assert evaluate_condition("on", "==", "ON") is True
         assert evaluate_condition("off", "!=", "on") is True
         assert evaluate_condition(None, ">", 10) is False
+
+
+class TestFCMService:
+    """Verify FCM HTTP v1 push notification service behavior."""
+
+    @pytest.mark.asyncio
+    async def test_skips_when_category_disabled(self):
+        import uuid
+        from app.core.fcm_service import FCMService
+
+        service = FCMService(project_id="proj-1", credentials_path="")
+        with patch.object(service, "_is_category_enabled", new_callable=AsyncMock, return_value=False):
+            result = await service.send_to_user(
+                user_id=uuid.uuid4(),
+                category="sensor_alert",
+                title="Alerta",
+                body="Temperatura alta",
+            )
+            assert result.skipped is True
+            assert "disabled" in (result.reason or "").lower()
+
+    @pytest.mark.asyncio
+    async def test_skips_gracefully_when_fcm_not_configured(self):
+        import uuid
+        from app.core.fcm_service import FCMService
+
+        service = FCMService(project_id="", credentials_path="")
+        fake_token = MagicMock()
+        fake_token.token = "fcm-device-token-123"
+        fake_token.id = uuid.uuid4()
+
+        with patch.object(service, "_is_category_enabled", new_callable=AsyncMock, return_value=True), \
+             patch.object(service, "_get_user_tokens", new_callable=AsyncMock, return_value=[fake_token]):
+            result = await service.send_to_user(
+                user_id=uuid.uuid4(),
+                category="routine_complete",
+                title="Rotina executada",
+                body="Luzes desligadas",
+            )
+            assert result.skipped is True
+            assert "not configured" in (result.reason or "").lower()
+
+    @pytest.mark.asyncio
+    async def test_sends_fcm_message_when_configured(self):
+        import uuid
+        from app.core.fcm_service import FCMService
+
+        service = FCMService(project_id="hermione-proj", credentials_path="/fake/sa.json")
+        fake_token = MagicMock()
+        fake_token.token = "fcm-device-token-xyz"
+        fake_token.id = uuid.uuid4()
+
+        mock_resp = MagicMock()
+        mock_resp.status_code = 200
+        mock_resp.text = '{"name":"projects/hermione-proj/messages/1"}'
+
+        mock_client = AsyncMock()
+        mock_client.post = AsyncMock(return_value=mock_resp)
+        mock_cm = AsyncMock()
+        mock_cm.__aenter__ = AsyncMock(return_value=mock_client)
+        mock_cm.__aexit__ = AsyncMock(return_value=False)
+
+        with patch.object(FCMService, "is_configured", new_callable=lambda: property(lambda self: True)), \
+             patch.object(service, "_is_category_enabled", new_callable=AsyncMock, return_value=True), \
+             patch.object(service, "_get_user_tokens", new_callable=AsyncMock, return_value=[fake_token]), \
+             patch.object(service, "_get_oauth_token", new_callable=AsyncMock, return_value="ya29.fake"), \
+             patch("app.core.fcm_service.httpx.AsyncClient", return_value=mock_cm):
+            result = await service.send_to_user(
+                user_id=uuid.uuid4(),
+                category="routine_complete",
+                title="A" * 80,
+                body="B" * 300,
+                data={"routine_id": "r-1"},
+            )
+            assert result.sent == 1
+            assert result.failed == 0
+            assert result.skipped is False
+            sent_json = mock_client.post.call_args.kwargs["json"]
+            assert len(sent_json["message"]["notification"]["title"]) == 50
+            assert len(sent_json["message"]["notification"]["body"]) == 200

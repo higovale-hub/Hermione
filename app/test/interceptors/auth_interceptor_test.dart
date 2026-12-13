@@ -370,5 +370,60 @@ void main() {
       expect(fakeStorage.hasKey('Hermione_jwt_token'), isFalse);
       expect(onUnauthorizedCalled, isTrue);
     });
+
+    test('rotates refresh_token and retries original request transparently on 401', () async {
+      fakeStorage.setToken('Hermione_jwt_token', 'expired_access_token');
+      fakeStorage.setToken('Hermione_refresh_token', 'valid_refresh_token');
+
+      final refreshDio = Dio(BaseOptions(baseUrl: 'http://localhost:8000'));
+      refreshDio.httpClientAdapter = MockDioAdapter(
+        handler: (options) async {
+          if (options.path == '/api/v1/auth/refresh') {
+            return ResponseBody.fromString(
+              '{"access_token": "fresh_access_token", "refresh_token": "fresh_refresh_token", "token_type": "bearer"}',
+              200,
+              headers: {
+                'content-type': ['application/json'],
+              },
+            );
+          }
+          expect(options.headers['Authorization'], 'Bearer fresh_access_token');
+          return ResponseBody.fromString(
+            '{"ok": true}',
+            200,
+            headers: {
+              'content-type': ['application/json'],
+            },
+          );
+        },
+      );
+
+      final authedDio = Dio(BaseOptions(baseUrl: 'http://localhost:8000'));
+      var unauthorizedFired = false;
+      authedDio.interceptors.add(AuthInterceptor(
+        storage: fakeStorage,
+        refreshDio: refreshDio,
+        onUnauthorized: () async {
+          unauthorizedFired = true;
+        },
+      ));
+      authedDio.httpClientAdapter = MockDioAdapter(
+        handler: (options) async {
+          return ResponseBody.fromString(
+            '{"detail": "Token expired"}',
+            401,
+            headers: {
+              'content-type': ['application/json'],
+            },
+          );
+        },
+      );
+
+      final response = await authedDio.get('/api/v1/devices/');
+      expect(response.statusCode, 200);
+      expect(unauthorizedFired, isFalse);
+      expect(await fakeStorage.read(key: 'Hermione_jwt_token'), 'fresh_access_token');
+      expect(await fakeStorage.read(key: 'Hermione_refresh_token'), 'fresh_refresh_token');
+    });
   });
 }

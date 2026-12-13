@@ -1,6 +1,9 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:dio/dio.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:Hermione_app/models/notification_preferences.dart';
 import 'package:Hermione_app/services/api_config.dart';
 
@@ -105,6 +108,72 @@ class NotificationService {
 
   /// Internal reference to the notification tap callback.
   Function(NotificationCategory, String)? _onNotificationTap;
+  StreamSubscription<String>? _tokenRefreshSubscription;
+  StreamSubscription<RemoteMessage>? _openedAppSubscription;
+
+  /// Initializes Firebase Cloud Messaging end-to-end:
+  /// 1. Registers notification tap handler
+  /// 2. Requests OS notification permission
+  /// 3. Obtains and registers the FCM device token with the backend
+  /// 4. Subscribes to token refreshes and notification tap events
+  Future<bool> initializeFirebaseMessaging({
+    required Function(NotificationCategory, String) onNotificationTap,
+  }) async {
+    setupNotificationHandlers(onNotificationTap: onNotificationTap);
+
+    final granted = await requestPermission();
+    if (!granted) {
+      return false;
+    }
+
+    try {
+      final messaging = FirebaseMessaging.instance;
+
+      final fcmToken = await messaging.getToken();
+      if (fcmToken != null && fcmToken.isNotEmpty) {
+        await registerPushToken(fcmToken);
+      }
+
+      await _tokenRefreshSubscription?.cancel();
+      _tokenRefreshSubscription = messaging.onTokenRefresh.listen((newToken) {
+        if (newToken.isNotEmpty) {
+          unawaited(registerPushToken(newToken).catchError((_) {}));
+        }
+      });
+
+      await _openedAppSubscription?.cancel();
+      _openedAppSubscription =
+          FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
+        handleNotificationTap(message.data);
+      });
+
+      final initialMessage = await messaging.getInitialMessage();
+      if (initialMessage != null) {
+        handleNotificationTap(initialMessage.data);
+      }
+
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Opens OS app settings so the user can enable notifications manually.
+  Future<bool> openNotificationSettings() async {
+    try {
+      return await openAppSettings();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Releases active FCM stream subscriptions.
+  Future<void> dispose() async {
+    await _tokenRefreshSubscription?.cancel();
+    await _openedAppSubscription?.cancel();
+    _tokenRefreshSubscription = null;
+    _openedAppSubscription = null;
+  }
 
   /// Handles an incoming notification payload by parsing its category
   /// and invoking the registered tap handler.
@@ -205,23 +274,34 @@ abstract class PermissionHandler {
   Future<bool> requestNotificationPermission();
 }
 
-/// Default permission handler that uses platform channels.
+/// Default permission handler backed by `permission_handler` (Android 13+)
+/// and `firebase_messaging` (iOS).
 ///
-/// On Android 13+ (API 33+), requests POST_NOTIFICATIONS permission.
-/// On iOS, requests provisional or full notification authorization.
-/// On older Android versions, permission is granted by default.
+/// Validates: Requirement 7.3
 class DefaultPermissionHandler implements PermissionHandler {
   @override
   Future<bool> requestNotificationPermission() async {
-    // In a production app, this would use permission_handler or
-    // firebase_messaging to request actual OS permission.
-    // For now, returns true as a placeholder that can be overridden
-    // in tests or replaced with a concrete plugin implementation.
-    //
-    // Integration point:
-    // - Android 13+: permission_handler → Permission.notification.request()
-    // - iOS: firebase_messaging → requestPermission()
-    // - Older Android: always granted
-    return true;
+    try {
+      if (Platform.isIOS) {
+        final settings = await FirebaseMessaging.instance.requestPermission(
+          alert: true,
+          badge: true,
+          sound: true,
+          provisional: false,
+        );
+        return settings.authorizationStatus == AuthorizationStatus.authorized ||
+            settings.authorizationStatus == AuthorizationStatus.provisional;
+      }
+
+      if (Platform.isAndroid) {
+        final status = await Permission.notification.request();
+        return status.isGranted || status.isProvisional;
+      }
+
+      return true;
+    } catch (_) {
+      // Safe fallback when platform channels / Firebase are unavailable (e.g., desktop/tests)
+      return false;
+    }
   }
 }

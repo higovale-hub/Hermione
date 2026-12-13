@@ -1,3 +1,4 @@
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -8,6 +9,7 @@ import 'package:Hermione_app/interceptors/retry_interceptor.dart';
 import 'package:Hermione_app/models/auth_state.dart';
 import 'package:Hermione_app/providers/auth_provider.dart';
 import 'package:Hermione_app/providers/chat_provider.dart';
+import 'package:Hermione_app/providers/notification_provider.dart';
 import 'package:Hermione_app/services/api_config.dart';
 import 'package:Hermione_app/services/notification_service.dart';
 import 'package:Hermione_app/screens/login_screen.dart';
@@ -20,19 +22,22 @@ import 'package:Hermione_app/screens/home_screen.dart';
 ///
 /// Validates: Requirements 10.1, 10.3, 10.5
 final dioProvider = Provider<Dio>((ref) {
-  final dio = Dio(BaseOptions(
+  final baseOptions = BaseOptions(
     baseUrl: ApiConfig.baseUrl,
     connectTimeout: const Duration(seconds: 15),
     receiveTimeout: const Duration(seconds: 15),
     sendTimeout: const Duration(seconds: 15),
     headers: {'Content-Type': 'application/json'},
-  ));
+  );
+  final dio = Dio(baseOptions);
+  final refreshDio = Dio(baseOptions);
 
   final storage = const FlutterSecureStorage();
 
-  // AuthInterceptor: injects JWT, handles 401 by clearing auth state.
+  // AuthInterceptor: injects JWT, rotates refresh_token on 401, clears state on failure.
   dio.interceptors.add(AuthInterceptor(
     storage: storage,
+    refreshDio: refreshDio,
     onUnauthorized: () async {
       ref.read(authProvider.notifier).handleUnauthorized();
     },
@@ -50,7 +55,13 @@ final notificationServiceProvider = Provider<NotificationService>((ref) {
   return NotificationService(dio: dio);
 });
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await Firebase.initializeApp();
+  } catch (_) {
+    // Allow running in dev environments before google-services.json / GoogleService-Info.plist is added.
+  }
   runApp(const ProviderScope(child: HermioneApp()));
 }
 
@@ -211,30 +222,19 @@ class _AuthGateState extends ConsumerState<_AuthGate> {
     _registerPushNotifications(token);
   }
 
-  /// Requests notification permission; if granted, registers push token.
+  /// Requests notification permission; if granted, initializes FCM and registers push token.
   Future<void> _registerPushNotifications(String token) async {
     try {
       final notifService = ref.read(notificationServiceProvider);
-
-      // Request permission from the OS
-      final permissionGranted = await notifService.requestPermission();
-
-      if (permissionGranted) {
-        // In production, get the actual FCM/APNs token from the messaging plugin.
-        // For now, use the DefaultPermissionHandler's placeholder pattern.
-        // The actual token would come from FirebaseMessaging.instance.getToken()
-        // or similar. We register a placeholder to validate the flow.
-        //
-        // Integration point: Replace with actual FCM token retrieval:
-        // final pushToken = await FirebaseMessaging.instance.getToken();
-        // if (pushToken != null) await notifService.registerPushToken(pushToken);
-        //
-        // For the wiring task, we ensure the service is called correctly
-        // when a real token is available.
-      }
+      await notifService.initializeFirebaseMessaging(
+        onNotificationTap: (category, payload) {
+          ref
+              .read(notificationProvider.notifier)
+              .handleNotificationTap(category, payload);
+        },
+      );
     } catch (_) {
       // Notification registration is non-critical; don't block the user.
-      // Silently handle errors — notifications can be registered later.
     }
   }
 

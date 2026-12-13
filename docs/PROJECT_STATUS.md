@@ -201,16 +201,16 @@ A análise direta do código revelou **12 pontos críticos/importantes** que nã
 - [x] **`personality_mode` exposto ponta a ponta:** Incluído em `AgentState`, `AgentResponse`, `POST /api/v1/conversation/message`, `WS /api/v1/conversation/ws` e consumido em `ChatService` do Flutter.
 - [x] **Histórico e busca de conversas (`backend/app/api/conversation.py`):** Implementados `GET /api/v1/conversation/history`, `GET /api/v1/conversation/search` e `GET /api/v1/conversation/{conversation_id}/messages` com paginação por cursor e isolamento por usuário.
 - [x] **Rotinas e Scheduler (`backend/app/models/routine.py`, `backend/app/api/routines.py`, `backend/app/core/routine_scheduler.py`):** CRUD completo (`/api/v1/routines/*`, toggle e validação) + agendador assíncrono no lifespan executando triggers de horário (`HH:MM`) e condição de dispositivo via MQTT.
-- [x] **Notificações Push (`backend/app/models/notification.py`, `backend/app/api/notifications.py`):** Endpoints `POST /api/v1/notifications/register`, `GET/PUT /api/v1/notifications/preferences`.
-- [x] **Migration Alembic `003` (`backend/migrations/versions/20261211_000000_003_add_routines_notifications_and_msg_fields.py`):** Criação de `routines`, `push_tokens`, `notification_preferences` e colunas `last_personality_mode`, `intent`, `personality_mode`.
+- [x] **Notificações Push & FCM HTTP v1 (`backend/app/models/notification.py`, `backend/app/core/fcm_service.py`, `backend/app/api/notifications.py`):** Endpoints `POST /api/v1/notifications/register`, `GET/PUT /api/v1/notifications/preferences` e `POST /api/v1/notifications/test`, serviço `FCMService` (JWT RS256 + OAuth2 + FCM HTTP v1 com limpeza automática de tokens `UNREGISTERED` e integração ao `RoutineScheduler`).
+- [x] **Migration Alembic `003` (`backend/migrations/versions/20261211_000000_003_add_routines_notifications_and_msg_fields.py`):** Criação de `routines`, `push_tokens`, `notification_preferences` e colunas `last_personality_mode`, `intent`, `personality_mode` (aplicada em `003 (head)`).
 - [x] **Persistência IoT e buffer limitado (`backend/app/core/mqtt_client.py`):** `sensor_readings` limitado com `deque(maxlen=1000)`, persistência automática na tabela `devices` e restauração na inicialização.
-- [x] **Flutter pronto para produção (`app/lib/`):** `ApiConfig` configurável via `--dart-define=API_BASE_URL/WS_BASE_URL`, armazenamento e rotação automática de `refresh_token` em `AuthService` e `AuthInterceptor`.
+- [x] **Flutter pronto para produção (`app/lib/`):** `ApiConfig` configurável via `--dart-define=API_BASE_URL/WS_BASE_URL`, armazenamento e rotação automática de `refresh_token` em `AuthService` e `AuthInterceptor` conectados globalmente em `dioProvider`/`ApiServiceFactory`, e integração real com `firebase_core`, `firebase_messaging` e `permission_handler` (incluindo `POST_NOTIFICATIONS` no Android).
 
 ### Fase 2 — Evolução, Multi-IA e Operação (Próximos Passos)
 1. **Implementar intents `search` e `automation`** no LangGraph (busca web real para o modo Cientista e criação de rotinas por voz/chat).
 2. **Roteamento Multi-IA real:** Integrar **Claude (Anthropic)** e **Gemini** em `llm_provider.py` com roteamento por tarefa e fallback automático.
 3. **Streaming de tokens (SSE/WebSocket)** para derrubar a latência percebida para < 1s.
-4. **Firebase Cloud Messaging (FCM) real** no backend + `firebase_messaging`/`permission_handler` no app Flutter.
+4. **Provisionar credenciais Firebase em produção:** Configurar `FCM_PROJECT_ID`/`FCM_CREDENTIALS_PATH` no backend e adicionar `google-services.json` (Android) / `GoogleService-Info.plist` (iOS) no app Flutter.
 5. **Segurança IoT & Firmware:** MQTT sobre TLS (8883) em produção e OTA no ESP32.
 6. **CI/CD (GitHub Actions) & Observabilidade:** Testes automatizados (`pytest`, `flutter test`) a cada PR, métricas de latência/custo e backup automatizado do PostgreSQL.
 7. **Decisão sobre Dashboard Web (`web/`):** Evoluir `backend/static/` ou iniciar o dashboard Next.js em `web/`.

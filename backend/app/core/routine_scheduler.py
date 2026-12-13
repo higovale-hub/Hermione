@@ -147,6 +147,8 @@ class RoutineScheduler:
     async def _execute_actions(self, routine: Routine) -> None:
         if self._mqtt_manager is None:
             return
+        succeeded = 0
+        total = 0
         for action_item in routine.actions or []:
             device_id = action_item.get("device_id")
             raw_action = str(action_item.get("action", "")).lower()
@@ -154,12 +156,15 @@ class RoutineScheduler:
             params = action_item.get("params") or {}
             if not device_id or not mqtt_action:
                 continue
+            total += 1
             try:
                 res = await self._mqtt_manager.send_device_command(
                     device_id=device_id,
                     action=mqtt_action,
                     params=params,
                 )
+                if res.success:
+                    succeeded += 1
                 logger.info(
                     "Routine '%s' action %s -> %s: success=%s",
                     routine.name,
@@ -169,3 +174,18 @@ class RoutineScheduler:
                 )
             except Exception as e:
                 logger.error("Routine '%s' action failed: %s", routine.name, e)
+
+        # Notify routine owner via FCM (non-blocking / non-fatal)
+        if total > 0:
+            try:
+                from app.core.fcm_service import fcm_service
+
+                await fcm_service.send_to_user(
+                    user_id=routine.user_id,
+                    category="routine_complete",
+                    title=f"Rotina: {routine.name}",
+                    body=f"Executada ({succeeded}/{total} ações concluídas).",
+                    data={"routine_id": str(routine.id)},
+                )
+            except Exception as e:
+                logger.debug("Routine notification dispatch skipped: %s", e)

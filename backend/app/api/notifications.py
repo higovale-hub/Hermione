@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import get_current_user
+from app.core.fcm_service import fcm_service
 from app.models.database import get_db
 from app.models.notification import (
     DEFAULT_NOTIFICATION_PREFERENCES,
@@ -127,3 +128,39 @@ async def update_notification_preferences(
 
     await db.flush()
     return NotificationPreferencesPayload(enabled=merged)
+
+
+class TestNotificationRequest(BaseModel):
+    category: Literal["sensor_alert", "routine_complete", "hermione_message"] = "hermione_message"
+    title: str = Field(default="Hermione", min_length=1, max_length=50)
+    body: str = Field(default="Notificação de teste da Hermione.", min_length=1, max_length=200)
+
+
+class TestNotificationResponse(BaseModel):
+    sent: int
+    failed: int
+    skipped: bool
+    reason: str | None = None
+    fcm_configured: bool
+
+
+@router.post("/test", response_model=TestNotificationResponse)
+async def send_test_notification(
+    request: TestNotificationRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Dispatch a test push notification via FCM to the authenticated user's devices."""
+    result = await fcm_service.send_to_user(
+        user_id=current_user.id,
+        category=request.category,
+        title=request.title,
+        body=request.body,
+        data={"test": True},
+    )
+    return TestNotificationResponse(
+        sent=result.sent,
+        failed=result.failed,
+        skipped=result.skipped,
+        reason=result.reason,
+        fcm_configured=fcm_service.is_configured,
+    )

@@ -68,6 +68,10 @@ class Settings(BaseSettings):
     # Kiro Integration
     kiro_workspace_path: str = ""
 
+    # Firebase Cloud Messaging (FCM HTTP v1)
+    fcm_project_id: str = ""
+    fcm_credentials_path: str = ""
+
     # CORS
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:8080"]
     cors_origins_production: list[str] = []
