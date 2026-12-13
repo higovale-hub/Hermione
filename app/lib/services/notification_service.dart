@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 
 import 'package:dio/dio.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:Hermione_app/models/notification_preferences.dart';
 import 'package:Hermione_app/services/api_config.dart';
@@ -218,8 +219,9 @@ class NotificationService {
     }
   }
 
-  /// Returns the current platform string ("android" or "ios").
+  /// Returns the current platform string ("web", "android", or "ios").
   String _getCurrentPlatform() {
+    if (kIsWeb) return 'web';
     if (Platform.isAndroid) return 'android';
     if (Platform.isIOS) return 'ios';
     return 'unknown';
@@ -281,6 +283,7 @@ abstract class PermissionHandler {
 class DefaultPermissionHandler implements PermissionHandler {
   @override
   Future<bool> requestNotificationPermission() async {
+    if (kIsWeb) return true;
     try {
       if (Platform.isIOS) {
         final settings = await FirebaseMessaging.instance.requestPermission(

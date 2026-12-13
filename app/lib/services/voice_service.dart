@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:record/record.dart';
 import 'package:audioplayers/audioplayers.dart';
 
@@ -87,19 +88,31 @@ class VoiceService {
       );
     }
 
-    // Generate a temporary file path for the recording.
-    final tempDir = Directory.systemTemp;
-    final timestamp = DateTime.now().millisecondsSinceEpoch;
-    _currentRecordingPath = '${tempDir.path}/Hermione_recording_$timestamp.m4a';
+    if (kIsWeb) {
+      _currentRecordingPath = '';
+      await _recorder.start(
+        const RecordConfig(
+          encoder: AudioEncoder.opus,
+          bitRate: 128000,
+          sampleRate: 44100,
+        ),
+        path: '',
+      );
+    } else {
+      // Generate a temporary file path for native recording.
+      final tempDir = Directory.systemTemp;
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      _currentRecordingPath = '${tempDir.path}/Hermione_recording_$timestamp.m4a';
 
-    await _recorder.start(
-      const RecordConfig(
-        encoder: AudioEncoder.aacLc,
-        bitRate: 128000,
-        sampleRate: 44100,
-      ),
-      path: _currentRecordingPath!,
-    );
+      await _recorder.start(
+        const RecordConfig(
+          encoder: AudioEncoder.aacLc,
+          bitRate: 128000,
+          sampleRate: 44100,
+        ),
+        path: _currentRecordingPath!,
+      );
+    }
 
     _recordingStartTime = DateTime.now();
 
@@ -143,8 +156,8 @@ class VoiceService {
 
     // Check minimum duration requirement (>= 1 second).
     if (duration.inMilliseconds < (minRecordingDurationSeconds * 1000)) {
-      // Discard recording file if too short.
-      if (path != null) {
+      // Discard recording file if too short (native platforms only).
+      if (path != null && !kIsWeb) {
         try {
           final file = File(path);
           if (await file.exists()) {
@@ -191,11 +204,25 @@ class VoiceService {
   /// Throws [VoiceException] if the request fails.
   Future<String> transcribe(String filePath) async {
     try {
-      final formData = FormData.fromMap({
-        'file': await MultipartFile.fromFile(
+      final MultipartFile multipartFile;
+      if (kIsWeb) {
+        final blobResp = await Dio().get<List<int>>(
+          filePath,
+          options: Options(responseType: ResponseType.bytes),
+        );
+        multipartFile = MultipartFile.fromBytes(
+          blobResp.data ?? <int>[],
+          filename: 'audio.webm',
+        );
+      } else {
+        multipartFile = await MultipartFile.fromFile(
           filePath,
           filename: 'audio.m4a',
-        ),
+        );
+      }
+
+      final formData = FormData.fromMap({
+        'file': multipartFile,
       });
 
       final response = await _dio.post(
