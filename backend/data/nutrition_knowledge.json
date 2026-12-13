@@ -1,0 +1,141 @@
+{
+  "version": "1.0",
+  "domain": "nutricao_clinica_esportiva_brasil",
+  "description": "Base de conhecimento técnico-científica curada para a Hermione auxiliar nutricionistas (prática clínica, esportiva e ambulatorial no Brasil).",
+  "topics": [
+    {
+      "id": "cfn_regulamentacao",
+      "title": "Legislação e Resoluções do CFN para Nutricionistas",
+      "keywords": [
+        "cfn", "crn", "resolucao", "lei 8234", "prescricao dietetica",
+        "solicitar exame", "exames laboratoriais", "suplemento", "etica", "atribuicao", "privativo"
+      ],
+      "sources": [
+        "Lei Federal nº 8.234/1991",
+        "Resolução CFN nº 304/2003",
+        "Resolução CFN nº 306/2003",
+        "Resolução CFN nº 600/2018",
+        "Resolução CFN nº 656/2020"
+      ],
+      "content": "No Brasil, a Lei Federal nº 8.234/1991 regulamenta a profissão e garante ao nutricionista a assistência dietética privativa e a solicitação de exames laboratoriais necessários ao acompanhamento dietoterápico. Resolução CFN nº 304/2003: prescrição dietética é ato privativo baseada no diagnóstico nutricional (dados clínicos, bioquímicos, antropométricos e dietéticos). Resolução CFN nº 306/2003 e CFN nº 600/2018: respaldam a solicitação de exames laboratoriais voltados estritamente ao diagnóstico nutricional, ajuste dietoterápico e evolução (sem substituir o diagnóstico nosológico de doenças, que é ato médico). Resolução CFN nº 656/2020: regulamenta a prescrição dietética de suplementos alimentares, substâncias bioativas, probióticos e enzimas integrados ao plano alimentar."
+    },
+    {
+      "id": "guia_alimentar_nova",
+      "title": "Guia Alimentar para a População Brasileira (MS) e Classificação NOVA",
+      "keywords": [
+        "guia alimentar", "nova", "in natura", "minimamente processado", "processado",
+        "ultraprocessado", "educacao nutricional", "ministerio da saude", "tbca", "qualidade"
+      ],
+      "sources": [
+        "Guia Alimentar para a População Brasileira (Ministério da Saúde, 2014 / NUPENS-USP)",
+        "Classificação NOVA (Carlos Monteiro / USP)"
+      ],
+      "content": "O Guia Alimentar para a População Brasileira (MS/NUPENS-USP) adota a Classificação NOVA em 4 grupos: (1) In natura ou minimamente processados (frutas, verduras, legumes, grãos, carnes, ovos, leite — base da dieta); (2) Ingredientes culinários processados (óleos, gorduras, sal e açúcar usados com moderação no preparo); (3) Alimentos processados (conservas, queijos, pães artesanais — uso moderado); (4) Alimentos ultraprocessados (refrigerantes, biscoitos recheados, salgadinhos, embutidos/nuggets — evitar, pois associam-se a obesidade, DM2 e DCNT). Na prática do nutricionista, combina-se a abordagem qualitativa (Guia + NOVA para desindustrialização da dieta) com a quantitativa (TACO/TBCA para densidade nutricional)."
+    },
+    {
+      "id": "gasto_energetico_macros",
+      "title": "Equações de Gasto Energético (TMB/GET) e Distribuição de Macronutrientes (DRIs)",
+      "keywords": [
+        "tmb", "ger", "get", "mifflin", "harris", "benedict", "caloria", "kcal",
+        "gasto energetico", "deficit", "superavit", "emagrecimento", "macronutriente", "dri", "amdr", "calculo"
+      ],
+      "sources": [
+        "Mifflin-St Jeor (1990)",
+        "Harris-Benedict (1919/1984)",
+        "DRIs / AMDR (NASEM / IOM)"
+      ],
+      "content": "Mifflin-St Jeor (equação preditiva preferencial para adultos eutróficos e com sobrepeso/obesidade leve-moderada): Homens TMB = (10 × peso_kg) + (6,25 × altura_cm) - (5 × idade) + 5; Mulheres TMB = (10 × peso_kg) + (6,25 × altura_cm) - (5 × idade) - 161. Harris-Benedict tende a superestimar a TMB em sedentários e indivíduos com excesso de peso. GET = TMB × Fator de Atividade (FA típico: 1,2 sedentário; 1,375 leve; 1,55 moderado; 1,725 intenso; 1,9 atleta). Emagrecimento sustentável: déficit típico de 300 a 500 kcal/dia (ou ~15-20% do GET) preservando proteína e fibras. Hipertrofia: superávit controlado de 5% a 15% acima do GET. Faixas AMDR (DRIs adultos): Carboidratos 45-65% VCT (4 kcal/g), Proteínas 10-35% VCT (4 kcal/g), Lipídios 20-35% VCT (9 kcal/g)."
+    },
+    {
+      "id": "antropometria_anamnese",
+      "title": "Avaliação Nutricional, Antropometria e Inquéritos Alimentares",
+      "keywords": [
+        "imc", "lipschitz", "idoso", "oms", "antropometria", "circunferencia", "abdominal",
+        "dobras", "pollock", "anamnese", "recordatorio", "r24h", "qfa", "composicao corporal", "bioimpedancia"
+      ],
+      "sources": [
+        "OMS (Adultos)",
+        "Lipschitz (1994 — Idosos >= 60 anos)",
+        "IDF (Circunferência Abdominal América do Sul)",
+        "Jackson & Pollock (3 e 7 dobras)"
+      ],
+      "content": "IMC = peso (kg) / altura² (m). Adultos (OMS): <18,5 baixo peso; 18,5–24,9 eutrofia; 25,0–29,9 sobrepeso; >=30 obesidade (Graus I, II, III). Idosos >=60 anos (Lipschitz): <=22 baixo peso/desnutrição; >22 a <27 eutrofia; >=27 sobrepeso (evita erro diagnóstico por perda fisiológica de massa magra e estatura). Circunferência Abdominal (IDF América do Sul): risco cardiovascular/metabólico aumentado em homens >=90 cm e mulheres >=80 cm. Dobras cutâneas (Jackson & Pollock): 3 dobras (H: peitoral, abdominal, coxa; M: tríceps, supra-ilíaca, coxa) ou 7 dobras (subescapular, tríceps, peitoral, axilar média, supra-ilíaca, abdominal, coxa). Anamnese investiga queixa principal, patologias, medicamentos/suplementos, sintomas GI, rotina e sono; R24h avalia consumo recente (rápido, porém sujeito a viés de memória e dia atípico — ideal cruzar com frequência alimentar/QFA ou registro de 3 dias)."
+    },
+    {
+      "id": "nutricao_esportiva_issn",
+      "title": "Nutrição Esportiva, Hipertrofia e Ergogênicos (ISSN)",
+      "keywords": [
+        "hipertrofia", "esportiva", "treino", "musculacao", "proteina", "leucina", "issn",
+        "creatina", "cafeina", "beta-alanina", "beta alanina", "whey", "cutting", "bulking", "suplementacao"
+      ],
+      "sources": [
+        "ISSN Position Stand: Protein and Exercise",
+        "ISSN Position Stand: Creatine / Caffeine / Beta-Alanine"
+      ],
+      "content": "Proteína (ISSN): 1,4 a 2,0 g/kg/dia para ganho e manutenção de massa muscular (em cutting/restrição calórica para preservar massa magra em atletas, pode subir para 2,3 a 3,1 g/kg/dia). Fracionamento: 0,25 g/kg por refeição (ou 20–40 g de proteína de alto valor biológico contendo 700–3000 mg de leucina) a cada 3–4 horas. Lipídios mantidos em ~20–30% VCT para suporte hormonal e carboidratos ajustados à demanda de glicogênio do treino. Ergogênicos com forte evidência: Creatina monohidratada 3–5 g/dia de uso contínuo (saturação opcional); Cafeína 3–6 mg/kg 30–60 min pré-treino (avaliar ansiedade/insônia); Beta-alanina 4–6 g/dia fracionada em doses menores para reduzir parestesia (uso crônico, útil em esforços intensos de 1–4 min)."
+    },
+    {
+      "id": "dm2_sbd",
+      "title": "Manejo Nutricional no Diabetes Mellitus Tipo 2 (SBD)",
+      "keywords": [
+        "diabetes", "dm2", "glicemia", "hba1c", "hemoglobina glicada", "insulina",
+        "homa", "sbd", "carboidrato", "indice glicemico", "resistencia insulinica", "pre-diabetes"
+      ],
+      "sources": [
+        "Diretrizes da Sociedade Brasileira de Diabetes (SBD)"
+      ],
+      "content": "Diretrizes SBD para DM2: não há dieta única universal; padrões como Dieta Mediterrânea têm forte evidência na melhora glicêmica e proteção cardiovascular. Em pacientes com sobrepeso/obesidade, a meta inicial de perda de 5% a 10% do peso corporal reduz significativamente a HbA1c. Priorizar qualidade dos carboidratos (grãos integrais, leguminosas, hortaliças, frutas in natura), limitar açúcares simples e refinados, e atingir >=25–30 g/dia de fibras. Monitoramento laboratorial: glicemia de jejum (critério diagnóstico >=126 mg/dL), HbA1c (meta individualizada, frequentemente <7,0% para maioria dos adultos) e insulina de jejum/HOMA-IR para resistência insulínica."
+    },
+    {
+      "id": "has_dash_dislipidemia_sbc",
+      "title": "Hipertensão Arterial (Dieta DASH) e Dislipidemias (SBC)",
+      "keywords": [
+        "hipertensao", "pressao", "dash", "sodio", "sal", "potassio", "dislipidemia",
+        "colesterol", "ldl", "hdl", "triglicerides", "sbc", "cardiovascular", "fibra soluvel", "aveia", "psyllium"
+      ],
+      "sources": [
+        "Diretrizes Brasileiras de Hipertensão Arterial (SBC / SBH)",
+        "Diretriz Brasileira de Dislipidemias e Prevenção da Aterosclerose (SBC)"
+      ],
+      "content": "Hipertensão (SBC/DBHA): padrão-ouro é a Dieta DASH — rica em frutas, hortaliças, grãos integrais e laticínios magros, elevando potássio, cálcio e magnésio, com restrição de sódio/sal de adição e ultraprocessados, controle do álcool e da circunferência abdominal. Dislipidemias (SBC): substituir gorduras saturadas por monoinsaturadas (azeite de oliva, abacate) e poli-insaturadas (ômega-3 de peixes e oleaginosas), eliminar gorduras trans industriais e incluir fibras solúveis (beta-glucana da aveia, psyllium, pectina) para redução de LDL-c. Para hipertrigliceridemia: controle rigoroso de açúcares simples, carboidratos refinados, álcool e excesso calórico."
+    },
+    {
+      "id": "exames_bioquimicos_clinicos",
+      "title": "Interpretação Nutricional de Exames Bioquímicos em Consultório",
+      "keywords": [
+        "exame", "bioquimico", "laboratorial", "ferritina", "ferro", "anemia", "b12",
+        "vitamina d", "creatinina", "tfg", "renal", "pcr", "hemograma", "tireoide", "tsh"
+      ],
+      "sources": [
+        "Resolução CFN nº 306/2003",
+        "Diretrizes SBD / SBC / Medicina Laboratorial Clínica"
+      ],
+      "content": "Exames-chave no acompanhamento nutricional (sempre respeitando limites éticos — diagnóstico nutricional, não nosológico): Glicêmico (glicemia jejum, HbA1c, insulina/HOMA-IR); Lipídico (CT, LDL-c, HDL-c, Não-HDL, TG); Renal e inflamatório (creatinina, TFGe, relação albumina/creatinina urinária RAC, eletrólitos Na/K — atenção especial antes de elevar potássio na DASH em renais crônicos — e PCR-us); Micronutrientes (Vitamina D 25-OH visando >=20 ou >=30 ng/mL conforme risco/diretriz; Vitamina B12 essencial em vegetarianos/veganos e uso de metformina/IBP; Ferritina e hemograma para avaliar estoques de ferro — nunca suplementar ferro sem comprovação de déficit pelo risco oxidativo/toxicidade)."
+    },
+    {
+      "id": "saude_intestinal_gestacao",
+      "title": "Saúde Intestinal (Low FODMAP) e Nutrição na Gestação",
+      "keywords": [
+        "intestino", "fodmap", "sii", "intestino irritavel", "distensao", "gases", "constipacao",
+        "gestacao", "gestante", "gravidez", "acido folico", "b9", "dha", "omega 3", "calcio"
+      ],
+      "sources": [
+        "Protocolo Low FODMAP (Monash / Diretrizes SII)",
+        "Diretrizes de Nutrição Materno-Infantil e Obstetrícia"
+      ],
+      "content": "Dieta Low FODMAP (Síndrome do Intestino Irritável): estratégia de curto prazo em 3 fases — (1) restrição temporária (2–6 semanas) de carboidratos fermentáveis de cadeia curta, (2) reintrodução sistemática por grupos para identificar gatilhos individuais e (3) personalização a longo prazo. Nunca manter fase restritiva indefinidamente pelo risco de empobrecimento da microbiota e carências nutricionais. Gestação: ácido fólico (vitamina B9) possui evidência classe A na prevenção de defeitos do tubo neural (iniciar na pré-concepção e manter no 1º trimestre); atenção aumentada a ferro, cálcio, vitamina D e ômega-3 DHA, sempre individualizados junto ao obstetra e evitando megadoses empíricas."
+    },
+    {
+      "id": "tabela_taco_referencia",
+      "title": "Tabela TACO (UNICAMP 4ª ed.) — Alimentos-Base Brasileiros (por 100g)",
+      "keywords": [
+        "taco", "tabela", "substituicao", "equivalencia", "arroz", "feijao", "frango",
+        "ovo", "aveia", "batata doce", "batata-doce", "banana", "cardapio", "plano alimentar", "porcao"
+      ],
+      "sources": [
+        "Tabela Brasileira de Composição de Alimentos (TACO — UNICAMP, 4ª edição)"
+      ],
+      "content": "Valores TACO (UNICAMP 4ª ed., por 100g de parte comestível, preparações cozidas sem óleo/sal): Arroz tipo 1 cozido: 128 kcal | 2,5g PTN | 0,2g LIP | 28,1g CHO | 1,6g fibras. Feijão carioca cozido: 76 kcal | 4,8g PTN | 0,5g LIP | 13,6g CHO | 8,5g fibras. Peito de frango sem pele grelhado: 159 kcal | 32,0g PTN | 2,5g LIP | 0g CHO. Ovo inteiro cozido: 146 kcal | 13,3g PTN | 9,5g LIP | 0,6g CHO (~50g/unidade = ~73 kcal e ~6,6g PTN). Aveia em flocos crua: 394 kcal | 13,9g PTN | 8,5g LIP | 66,6g CHO | 9,1g fibras. Batata-doce cozida: 77 kcal | 0,6g PTN | 0,1g LIP | 18,4g CHO | 2,2g fibras. Banana prata crua: 98 kcal | 1,3g PTN | 0,1g LIP | 26,0g CHO | 2,0g fibras. Dica prática de equivalência de carboidrato: ~100g arroz cozido (~28g CHO) equivale a ~150g batata-doce cozida (~27,6g CHO) ou ~105g banana prata (~27,3g CHO)."
+    }
+  ]
+}

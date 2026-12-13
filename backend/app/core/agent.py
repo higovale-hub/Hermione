@@ -295,6 +295,12 @@ async def handle_conversation_node(state: AgentState) -> AgentState:
     else:
         system_prompt = build_default_prompt_with_mode(mode)
 
+    # Inject curated nutrition references when the query involves clinical/sports nutrition
+    from app.core.nutrition_kb import retrieve_nutrition_context
+    nutrition_ctx = retrieve_nutrition_context(user_text)
+    if nutrition_ctx:
+        system_prompt = system_prompt + nutrition_ctx
+
     # Build LLM messages starting with personality system prompt
     llm_messages = [SystemMessage(content=system_prompt)]
 
@@ -769,6 +775,11 @@ async def _build_conversation_prompt_messages(
             system_prompt = build_default_prompt_with_mode(mode)
     else:
         system_prompt = build_default_prompt_with_mode(mode)
+
+    from app.core.nutrition_kb import retrieve_nutrition_context
+    nutrition_ctx = retrieve_nutrition_context(user_text)
+    if nutrition_ctx:
+        system_prompt = system_prompt + nutrition_ctx
 
     llm_messages: list[Any] = [SystemMessage(content=system_prompt)]
     for msg in state.get("context", {}).get("messages", []):
