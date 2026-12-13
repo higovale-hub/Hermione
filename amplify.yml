@@ -2,10 +2,8 @@ version: 1
 # Receita de build do AWS Amplify Hosting para o App Flutter Web (PWA) da Hermione.
 #
 # Configure no Console AWS Amplify -> Hosting -> Environment variables:
-#   API_BASE_URL = https://api.seu-dominio.com   (URL HTTPS do backend FastAPI na AWS)
-#   WS_BASE_URL  = wss://api.seu-dominio.com     (URL WSS do backend FastAPI na AWS)
-#
-# O Flutter SDK é instalado em .flutter-sdk/ e mantido em cache entre builds.
+#   API_BASE_URL = https://hermione.3.86.20.177.sslip.io
+#   WS_BASE_URL  = wss://hermione.3.86.20.177.sslip.io
 frontend:
   phases:
     preBuild:
@@ -17,14 +15,14 @@ frontend:
         - export PATH="$PWD/.flutter-sdk/bin:$PATH"
         - flutter --version
         - flutter config --enable-web --no-analytics
-        - cd app && flutter pub get
+        - (cd app && flutter pub get)
     build:
       commands:
         - export PATH="$PWD/.flutter-sdk/bin:$PATH"
         - |
-          cd app && flutter build web --release --no-wasm-dry-run \
+          (cd app && flutter build web --release --no-wasm-dry-run \
             --dart-define=API_BASE_URL="${API_BASE_URL:-http://localhost:8000}" \
-            --dart-define=WS_BASE_URL="${WS_BASE_URL:-ws://localhost:8000}"
+            --dart-define=WS_BASE_URL="${WS_BASE_URL:-ws://localhost:8000}")
   artifacts:
     baseDirectory: app/build/web
     files:
