@@ -27,6 +27,9 @@ _GENERAL_NUTRITION_TRIGGERS = {
     "ferritina", "hba1c", "glicemia", "dislipidemia", "colesterol", "triglicerides",
     "gestante", "gestacao", "acido folico", "ultraprocessado", "nova", "r24h",
     "tmb", "get", "imc", "emagrecimento", "hipertrofia",
+    "pcn", "detox", "telenutricao", "prontuario", "lgpd", "fitoterapia",
+    "fitoterapico", "estagio", "estagiario", "exercicio ilegal", "suas",
+    "aps", "dhaa", "sindemia", "desperdicio", "libras", "cecn",
 }
 
 
@@ -52,14 +55,21 @@ def load_nutrition_kb() -> list[dict[str, Any]]:
     return []
 
 
+def _keyword_matches(norm_kw: str, norm_query: str) -> bool:
+    """Match short acronyms/tokens on word boundaries to avoid false substring hits (e.g., 'ul' in 'consultorio')."""
+    if len(norm_kw) <= 4 and " " not in norm_kw:
+        return bool(re.search(rf"\b{re.escape(norm_kw)}\b", norm_query))
+    return norm_kw in norm_query
+
+
 def is_nutrition_query(text: str) -> bool:
     """Return True if the user message appears to involve nutrition/dietetics."""
     norm = _normalize(text)
-    if any(term in norm for term in _GENERAL_NUTRITION_TRIGGERS):
+    if any(_keyword_matches(term, norm) for term in _GENERAL_NUTRITION_TRIGGERS):
         return True
     for topic in load_nutrition_kb():
         for kw in topic.get("keywords", []):
-            if _normalize(kw) in norm:
+            if _keyword_matches(_normalize(kw), norm):
                 return True
     return False
 
@@ -162,7 +172,7 @@ def retrieve_nutrition_context(query: str, max_topics: int = 2) -> str:
         score = 0
         for kw in topic.get("keywords", []):
             norm_kw = _normalize(kw)
-            if norm_kw and norm_kw in norm_query:
+            if norm_kw and _keyword_matches(norm_kw, norm_query):
                 # Longer multi-word phrases carry higher specificity
                 score += 2 if " " in norm_kw else 1
         if score > 0:

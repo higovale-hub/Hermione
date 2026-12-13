@@ -152,3 +152,45 @@ class TestFoodCompositionTables:
         )
         assert r3.status_code == 200
         assert r3.json()["totals"]["energy_kcal"] > 250
+
+
+class TestCFNBookletsKnowledge:
+    """Verify official CFN booklets (cfn.org.br/cartilhas/) are indexed and retrievable."""
+
+    def test_loads_all_six_cfn_booklet_modules(self):
+        topics = load_nutrition_kb()
+        ids = {t["id"] for t in topics}
+        assert "cfn_pcn_clinicas_apps_detox" in ids
+        assert "cfn_suplementos_fitoterapicos" in ids
+        assert "cfn_lgpd_consultorio" in ids
+        assert "cfn_exercicio_ilegal_estagio" in ids
+        assert "cfn_aps_sus_suas_dhaa" in ids
+        assert "cfn_clima_sustentabilidade_inclusao" in ids
+
+    def test_retrieves_pcn_clinicas_detox_guideline(self):
+        ctx = retrieve_nutrition_context(
+            "O que a Nota Técnica 40 do CFN diz sobre PCN, clínicas de emagrecimento e dieta detox?"
+        )
+        assert "Processo do Cuidado em Nutrição" in ctx
+        assert "detox" in ctx.lower()
+        assert "13.709/2018" in ctx
+
+    def test_retrieves_fitoterapia_and_digital_prescription(self):
+        ctx = retrieve_nutrition_context(
+            "Quais requisitos da resolução 680/2021 para fitoterapia e 731/2022 para receita digital?"
+        )
+        assert "680/2021" in ctx
+        assert "731/2022" in ctx
+        assert "Asbran" in ctx
+
+    def test_retrieves_lgpd_and_stage_and_climate_booklets(self):
+        lgpd_ctx = retrieve_nutrition_context("Como aplicar a LGPD no prontuário do consultório?")
+        assert "Controlador" in lgpd_ctx
+        assert "Art. 18" in lgpd_ctx
+
+        stage_ctx = retrieve_nutrition_context("Quem pode ser supervisor de estágio segundo a CFN 698/2021?")
+        assert "698/2021" in stage_ctx
+
+        climate_ctx = retrieve_nutrition_context("O que é sindemia global na cartilha de clima COP30 do CFN?")
+        assert "74%" in climate_ctx
+        assert "sindemia global" in climate_ctx

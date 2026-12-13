@@ -136,6 +136,95 @@
         "Tabela Brasileira de Composição de Alimentos (TACO — UNICAMP, 4ª edição)"
       ],
       "content": "Valores TACO (UNICAMP 4ª ed., por 100g de parte comestível, preparações cozidas sem óleo/sal): Arroz tipo 1 cozido: 128 kcal | 2,5g PTN | 0,2g LIP | 28,1g CHO | 1,6g fibras. Feijão carioca cozido: 76 kcal | 4,8g PTN | 0,5g LIP | 13,6g CHO | 8,5g fibras. Peito de frango sem pele grelhado: 159 kcal | 32,0g PTN | 2,5g LIP | 0g CHO. Ovo inteiro cozido: 146 kcal | 13,3g PTN | 9,5g LIP | 0,6g CHO (~50g/unidade = ~73 kcal e ~6,6g PTN). Aveia em flocos crua: 394 kcal | 13,9g PTN | 8,5g LIP | 66,6g CHO | 9,1g fibras. Batata-doce cozida: 77 kcal | 0,6g PTN | 0,1g LIP | 18,4g CHO | 2,2g fibras. Banana prata crua: 98 kcal | 1,3g PTN | 0,1g LIP | 26,0g CHO | 2,0g fibras. Dica prática de equivalência de carboidrato: ~100g arroz cozido (~28g CHO) equivale a ~150g batata-doce cozida (~27,6g CHO) ou ~105g banana prata (~27,3g CHO)."
+    },
+    {
+      "id": "cfn_pcn_clinicas_apps_detox",
+      "title": "Cartilhas CFN: Processo do Cuidado em Nutrição (PCN), Clínicas de Emagrecimento, Aplicativos e Dietas Detox",
+      "keywords": [
+        "pcn", "processo do cuidado", "clinica de emagrecimento", "emagrecimento", "protocolo padronizado",
+        "aplicativo", "app", "telenutricao", "detox", "dieta detox", "nota tecnica 40", "nota tecnica 82",
+        "autonomia", "codigo de etica", "cecn", "prontuario", "individualizacao", "interacao droga nutriente"
+      ],
+      "sources": [
+        "CFN — Guia para a Fiscalização: Clínicas de Emagrecimento e Aplicativos em Nutrição (2025)",
+        "CFN — Nota Técnica nº 40/2025 (Nutrição e Individualidade)",
+        "CFN — Cartilha Nutrição, Ciência e a Individualização",
+        "Nota Técnica CFN nº 82/2023 e Resolução CFN nº 600/2018"
+      ],
+      "content": "O Processo do Cuidado em Nutrição (PCN) é conduzido exclusivamente por nutricionista habilitado no Sistema CFN/CRN em 5 etapas sequenciais e individualizadas: (1) Avaliação nutricional, (2) Diagnóstico nutricional, (3) Planejamento e intervenção, (4) Monitoramento e (5) Reavaliação. Pela CFN 600/2018, em consultórios/clínicas são obrigatórios: elaborar diagnóstico nutricional, prescrever dieta individualizada considerando patologias e interações droga-nutriente/nutriente-nutriente, registrar prescrição e evolução em prontuário, promover educação alimentar e nutricional e emitir receituário individualizado. Protocolos padronizados/genéricos de clínicas de emagrecimento colocam o paciente em risco e violam a autonomia técnica e o Código de Ética (CECN — vedada imperícia, imprudência ou negligência mesmo se solicitadas por terceiros). Sobre dietas detox (NT 40/2025): o organismo já realiza detoxificação fisiológica eficaz por fígado, rins, pulmões e pele, não havendo respaldo científico para dietas detox restritivas. Aplicativos em Nutrição só podem atuar como ferramentas complementares sob supervisão de nutricionista e em conformidade com a LGPD (Lei 13.709/2018)."
+    },
+    {
+      "id": "cfn_suplementos_fitoterapicos",
+      "title": "Guia Conjunto CFN/CFF: Prescrição e Dispensação de Suplementos Alimentares e Fitoterápicos",
+      "keywords": [
+        "fitoterapia", "fitoterapico", "planta medicinal", "droga vegetal", "suplemento alimentar",
+        "dispensacao", "farmaceutico", "cff", "656/2020", "680/2021", "731/2022", "receita digital",
+        "assinatura digital", "probiotico", "enzima", "apicola", "mip", "ul", "rdc 243"
+      ],
+      "sources": [
+        "Guia Conjunto CFN/CFF — Prescrição e Dispensação de Suplementos Alimentares e Fitoterápicos",
+        "Resoluções CFN nº 656/2020, nº 680/2021 e nº 731/2022",
+        "ANVISA RDC nº 243/2018"
+      ],
+      "content": "Pelo Guia Conjunto CFN/CFF: cabe ao nutricionista a avaliação nutricional e a prescrição dietética, e ao farmacêutico o ato privativo da dispensação (industrializados ou magistrais), atuando de forma integrada. Resolução CFN nº 656/2020: autoriza o nutricionista a prescrever suplementos alimentares (vitaminas, minerais, substâncias bioativas, enzimas, prebióticos, probióticos, produtos apícolas e MIPs à base de vitaminas/minerais/aminoácidos/proteínas), respeitando os limites superiores toleráveis (UL) ou evidência científica sólida, com posologia, via e identificação completas. Resolução CFN nº 680/2021: regulamenta a fitoterapia pelo nutricionista, exigindo título de especialista (Asbran) ou pós-graduação lato sensu em Fitoterapia reconhecida pelo MEC, além de registro em prontuário da justificativa clínica, interações medicamentosas e reações adversas. Resolução CFN nº 731/2022: autorizou formalmente o envio eletrônico de prescrições (digitalizadas ou com assinatura digital certificada) e atualizou referências técnico-científicas."
+    },
+    {
+      "id": "cfn_lgpd_consultorio",
+      "title": "Manual Introdutório da LGPD para Nutricionistas (CFN 2025)",
+      "keywords": [
+        "lgpd", "protecao de dados", "privacidade", "dados sensiveis", "dado sensivel", "anpd",
+        "controlador", "operador", "encarregado", "dpo", "consentimento", "titular",
+        "seguranca da informacao", "iso 27001", "prontuario", "sigilo"
+      ],
+      "sources": [
+        "CFN — Manual Introdutório da Lei Geral de Proteção de Dados Pessoais (LGPD, 2025)",
+        "Lei Federal nº 13.709/2018 e ABNT NBR ISO/IEC 27001 / 27701"
+      ],
+      "content": "Conforme o Manual de LGPD do CFN (2025) baseado na Lei nº 13.709/2018 e normas ISO/IEC 27001 e 27701: dados de saúde em prontuários, anamneses e exames são dados pessoais sensíveis que exigem sigilo, segurança e governança rigorosa. Papéis na LGPD: Titular (paciente), Controlador (nutricionista/clínica que decide o tratamento), Operador (software/terceiro que processa dados em nome do controlador), Encarregado/DPO (Art. 41 — canal com titulares e ANPD) e ANPD (órgão fiscalizador). Direitos do titular (Art. 18): confirmação de tratamento, acesso, correção, anonimização/bloqueio/eliminação de dados excessivos, portabilidade, informação sobre compartilhamento e revogação de consentimento. Bases legais principais (Art. 7º): consentimento, obrigação legal, tutela da saúde/proteção da vida e execução de contrato."
+    },
+    {
+      "id": "cfn_exercicio_ilegal_estagio",
+      "title": "Cartilhas CFN: Exercício Ilegal da Profissão e Estágio Curricular Supervisionado",
+      "keywords": [
+        "exercicio ilegal", "denuncia", "coach", "influenciador", "leigo", "estagio",
+        "estagiario", "supervisor", "professor orientador", "698/2021", "crn", "graduacao", "registro"
+      ],
+      "sources": [
+        "CFN — Guia Orientativo: Exercício Ilegal da Profissão de Nutricionista (2024)",
+        "CFN — Cartilha sobre Estágio Curricular da Graduação em Nutrição (2024)",
+        "Resolução CFN nº 698/2021 e Lei nº 8.234/1991"
+      ],
+      "content": "Exercício Ilegal (Guia CFN 2024): apenas profissionais com diploma de graduação em Nutrição reconhecido pelo MEC e inscrição ativa no CRN da jurisdição podem exercer atividades privativas (como prescrição dietética e assistência dietoterápica — Lei 8.234/91). A atuação por leigos, coaches ou profissionais não habilitados constitui ameaça à saúde e à vida e deve ser denunciada ao CRN. Estágio Curricular (Cartilha CFN 2024 / Resolução CFN nº 698/2021): o supervisor local deve ser obrigatoriamente nutricionista inscrito no CRN da jurisdição e pertencente ao quadro de pessoal do local, atuando na área do estágio e acompanhando todas as atividades práticas; o professor orientador (docente da IES) elabora o plano em conjunto e avalia competências; o estagiário deve permanecer devidamente identificado, respeitar o Código de Ética e nunca atuar sem supervisão."
+    },
+    {
+      "id": "cfn_aps_sus_suas_dhaa",
+      "title": "Cartilhas CFN: Nutricionista na Atenção Primária (APS/SUS), no SUAS e Direito Humano à Alimentação (DHAA)",
+      "keywords": [
+        "aps", "atencao primaria", "sus", "esf", "estrategia saude da familia", "pnan", "pnab", "pnsan",
+        "suas", "assistencia social", "loas", "dhaa", "direito a alimentacao", "seguranca alimentar",
+        "inseguranca alimentar", "politica publica", "aleitamento", "nutriz", "piso salarial"
+      ],
+      "sources": [
+        "CFN — O Papel do Nutricionista na Atenção Primária à Saúde (3ª ed.)",
+        "CFN — Atuação do Nutricionista no Sistema Único de Assistência Social – SUAS (2025)",
+        "CFN — Cartilha Compromissos do Nutricionista com o Direito à Alimentação (DHAA)"
+      ],
+      "content": "Atenção Primária à Saúde (APS/SUS): o nutricionista integra a Estratégia Saúde da Família (ESF) em convergência com PNAB, PNAN, PNSAN e Política Nacional de Promoção da Saúde, conduzindo promoção, prevenção, vigilância alimentar e nutricional e cuidado integral individual e coletivo. No SUAS (Cartilha CET-SUAS 2025 / LOAS Lei 8.742/1993 / NOB-SUAS 2012): atua como agente de direitos na proteção social, vigilância socioassistencial e defesa de direitos, fortalecendo seguranças de acolhida, convívio e autonomia para famílias em vulnerabilidade. Compromissos com o DHAA (Art. 6º da CF/88): orientar pacientes sem acesso a alimentos a acionar gestores públicos ou Ministério Público, atuar no controle de qualidade sanitária dos alimentos e orientar nutrizes sobre direitos trabalhistas para garantia do aleitamento materno."
+    },
+    {
+      "id": "cfn_clima_sustentabilidade_inclusao",
+      "title": "Cartilhas CFN: Nutrição, Saúde e Clima (COP30), Combate ao Desperdício e Nutrição Inclusiva (Libras)",
+      "keywords": [
+        "clima", "mudanca climatica", "cop30", "sindemia", "sustentabilidade", "sustentavel",
+        "desperdicio", "perda de alimentos", "produtor local", "agroecologia", "gee",
+        "emissoes", "libras", "surdo", "inclusiva", "acessibilidade", "glossario"
+      ],
+      "sources": [
+        "CFN — Nutrição, Saúde e Clima (COP30, 2025)",
+        "CFN — Cartilha Alimentação Adequada e Saudável: Menos Desperdício, Mais Alimentos",
+        "CFN / UFF — Glossário Bilíngue de Alimentação, Nutrição e Saúde (Libras/Português, 2025)"
+      ],
+      "content": "Nutrição, Saúde e Clima (CFN/COP30 2025): no Brasil, sistemas alimentares respondem por até 74% das emissões brutas de gases de efeito estufa (GEE — desmatamento, pecuária intensiva e desperdício), alimentando a 'sindemia global' (interação entre obesidade, desnutrição e mudanças climáticas). O nutricionista promove transição para sistemas alimentares saudáveis, resilientes e sustentáveis. Menos Desperdício, Mais Alimentos (CFN): 'comer é um ato político' — orientar compras planejadas, priorizar produtores locais/sazonais, respeitar maturação e armazenamento adequado, aproveitar integralmente hortaliças/frutas (inclusive com pequenas marcas superficiais) e reduzir perdas em toda a cadeia. Nutrição Inclusiva (Glossário Bilíngue Libras/Português — UFF/CFN 2025): incentiva atendimento acessível a pacientes surdos com terminologia adequada em Libras para alimentação, nutrição e saúde."
     }
   ]
 }
