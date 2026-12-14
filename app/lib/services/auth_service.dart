@@ -12,7 +12,17 @@ class AuthService {
   static const _tokenKey = 'Hermione_jwt_token';
   static const _refreshTokenKey = 'Hermione_refresh_token';
   static const _emailKey = 'Hermione_user_email';
+  static const _rememberMeKey = 'Hermione_remember_me';
   static const Duration _requestTimeout = Duration(seconds: 15);
+
+  /// In-memory session tokens used when rememberMe is false (or when Web
+  /// storage is restricted), so authenticated requests work during the active
+  /// session without persisting across restarts.
+  String? _memoryAccessToken;
+  String? _memoryRefreshToken;
+
+  String? get memoryAccessToken => _memoryAccessToken;
+  String? get memoryRefreshToken => _memoryRefreshToken;
 
   AuthService({Dio? dio, FlutterSecureStorage? storage})
       : _dio = dio ??
@@ -30,6 +40,7 @@ class AuthService {
   Future<String> register({
     required String email,
     required String password,
+    bool rememberMe = true,
   }) async {
     try {
       final response = await _dio.post(
@@ -48,16 +59,15 @@ class AuthService {
         );
       }
 
-      try {
-        await _storage.write(key: _tokenKey, value: token);
-        final refreshToken = data['refresh_token'];
-        if (refreshToken is String && refreshToken.isNotEmpty) {
-          await _storage.write(key: _refreshTokenKey, value: refreshToken);
-        }
-        await _storage.write(key: _emailKey, value: email);
-      } catch (_) {
-        // Non-fatal on restricted Web/Safari private storage; in-memory AuthState still works.
-      }
+      final refreshToken = data['refresh_token'];
+      final refreshValue =
+          refreshToken is String && refreshToken.isNotEmpty ? refreshToken : null;
+      await _persistSession(
+        token: token,
+        refreshToken: refreshValue,
+        email: email,
+        rememberMe: rememberMe,
+      );
       return token;
     } on AuthException {
       rethrow;
@@ -75,6 +85,7 @@ class AuthService {
   Future<String> login({
     required String email,
     required String password,
+    bool rememberMe = true,
   }) async {
     try {
       final response = await _dio.post(
@@ -93,16 +104,15 @@ class AuthService {
         );
       }
 
-      try {
-        await _storage.write(key: _tokenKey, value: token);
-        final refreshToken = data['refresh_token'];
-        if (refreshToken is String && refreshToken.isNotEmpty) {
-          await _storage.write(key: _refreshTokenKey, value: refreshToken);
-        }
-        await _storage.write(key: _emailKey, value: email);
-      } catch (_) {
-        // Non-fatal on restricted Web/Safari private storage; in-memory AuthState still works.
-      }
+      final refreshToken = data['refresh_token'];
+      final refreshValue =
+          refreshToken is String && refreshToken.isNotEmpty ? refreshToken : null;
+      await _persistSession(
+        token: token,
+        refreshToken: refreshValue,
+        email: email,
+        rememberMe: rememberMe,
+      );
       return token;
     } on AuthException {
       rethrow;
@@ -114,11 +124,70 @@ class AuthService {
     }
   }
 
+  /// Persists tokens to secure storage when [rememberMe] is true, or clears
+  /// persistent tokens and keeps them only in memory for the current run when
+  /// [rememberMe] is false.
+  Future<void> _persistSession({
+    required String token,
+    required String? refreshToken,
+    required String email,
+    required bool rememberMe,
+  }) async {
+    _memoryAccessToken = token;
+    _memoryRefreshToken = refreshToken;
+
+    try {
+      await _storage.write(
+        key: _rememberMeKey,
+        value: rememberMe ? 'true' : 'false',
+      );
+      if (rememberMe) {
+        await _storage.write(key: _tokenKey, value: token);
+        if (refreshToken != null) {
+          await _storage.write(key: _refreshTokenKey, value: refreshToken);
+        }
+        await _storage.write(key: _emailKey, value: email);
+      } else {
+        await _storage.delete(key: _tokenKey);
+        await _storage.delete(key: _refreshTokenKey);
+        await _storage.delete(key: _emailKey);
+      }
+    } catch (_) {
+      // Non-fatal on restricted Web/Safari private storage; in-memory AuthState still works.
+    }
+  }
+
+  /// Updates the in-memory tokens (used when AuthInterceptor rotates tokens).
+  void updateMemoryTokens({String? accessToken, String? refreshToken}) {
+    if (accessToken != null && accessToken.isNotEmpty) {
+      _memoryAccessToken = accessToken;
+    }
+    if (refreshToken != null && refreshToken.isNotEmpty) {
+      _memoryRefreshToken = refreshToken;
+    }
+  }
+
+  /// Returns whether "Remember Me" is enabled (defaults to true).
+  Future<bool> getRememberMe() async {
+    try {
+      final raw = await _storage.read(key: _rememberMeKey);
+      return raw != 'false';
+    } catch (_) {
+      return true;
+    }
+  }
+
   /// Clears stored JWT, refresh token, and email from secure storage (logout).
   Future<void> logout() async {
-    await _storage.delete(key: _tokenKey);
-    await _storage.delete(key: _refreshTokenKey);
-    await _storage.delete(key: _emailKey);
+    _memoryAccessToken = null;
+    _memoryRefreshToken = null;
+    try {
+      await _storage.delete(key: _tokenKey);
+      await _storage.delete(key: _refreshTokenKey);
+      await _storage.delete(key: _emailKey);
+    } catch (_) {
+      // Non-fatal on restricted storage
+    }
   }
 
   /// Retrieves stored JWT token.
@@ -134,7 +203,8 @@ class AuthService {
   /// Rotates the access/refresh token pair via POST /api/v1/auth/refresh.
   /// Returns the new access token on success, or null if refresh fails.
   Future<String?> refreshAccessToken() async {
-    final storedRefresh = await _storage.read(key: _refreshTokenKey);
+    final storedRefresh =
+        await _storage.read(key: _refreshTokenKey) ?? _memoryRefreshToken;
     if (storedRefresh == null || storedRefresh.isEmpty) {
       return null;
     }
@@ -151,9 +221,21 @@ class AuthService {
         return null;
       }
 
-      await _storage.write(key: _tokenKey, value: newAccess);
+      _memoryAccessToken = newAccess;
       if (newRefresh is String && newRefresh.isNotEmpty) {
-        await _storage.write(key: _refreshTokenKey, value: newRefresh);
+        _memoryRefreshToken = newRefresh;
+      }
+
+      final shouldPersist = await getRememberMe();
+      if (shouldPersist) {
+        try {
+          await _storage.write(key: _tokenKey, value: newAccess);
+          if (newRefresh is String && newRefresh.isNotEmpty) {
+            await _storage.write(key: _refreshTokenKey, value: newRefresh);
+          }
+        } catch (_) {
+          // Non-fatal on restricted Web/Safari storage
+        }
       }
       return newAccess;
     } catch (_) {

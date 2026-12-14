@@ -34,10 +34,24 @@ final dioProvider = Provider<Dio>((ref) {
 
   final storage = const FlutterSecureStorage();
 
-  // AuthInterceptor: injects JWT, rotates refresh_token on 401, clears state on failure.
+  // AuthInterceptor: injects JWT (storage or in-memory fallback), rotates
+  // refresh_token on 401, clears state on failure.
   dio.interceptors.add(AuthInterceptor(
     storage: storage,
     refreshDio: refreshDio,
+    tokenFallback: () =>
+        ref.read(authProvider).token ??
+        ref.read(authServiceProvider).memoryAccessToken,
+    refreshTokenFallback: () =>
+        ref.read(authServiceProvider).memoryRefreshToken,
+    shouldPersistTokens: () => ref.read(authProvider).rememberMe,
+    onTokenRefreshed: (newAccess, newRefresh) {
+      ref.read(authServiceProvider).updateMemoryTokens(
+            accessToken: newAccess,
+            refreshToken: newRefresh,
+          );
+      ref.read(authProvider.notifier).updateToken(newAccess);
+    },
     onUnauthorized: () async {
       ref.read(authProvider.notifier).handleUnauthorized();
     },
@@ -260,6 +274,12 @@ class _AuthGateState extends ConsumerState<_AuthGate> {
       }
     });
 
+    // While verifying stored credentials/refreshing session, show splash
+    // screen instead of flashing LoginScreen.
+    if (authState.isCheckingAuth) {
+      return const _AuthSplashScreen();
+    }
+
     // Also handle initial state (app start with valid JWT — Req 1.4, 11.5)
     if (authState.isAuthenticated && authState.token != null) {
       // Schedule post-frame to avoid calling during build
@@ -270,5 +290,43 @@ class _AuthGateState extends ConsumerState<_AuthGate> {
     }
 
     return const LoginScreen();
+  }
+}
+
+/// Splash screen shown briefly while checking/restoring a remembered session.
+class _AuthSplashScreen extends StatelessWidget {
+  const _AuthSplashScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      key: Key('auth_splash_screen'),
+      body: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.assistant,
+              size: 72,
+              color: Colors.teal,
+            ),
+            SizedBox(height: 16),
+            Text(
+              'Hermione',
+              style: TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            SizedBox(height: 24),
+            SizedBox(
+              width: 24,
+              height: 24,
+              child: CircularProgressIndicator(strokeWidth: 2.5),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

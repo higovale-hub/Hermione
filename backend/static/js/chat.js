@@ -89,10 +89,12 @@ window.Chat = (() => {
                 formData.append('file', fileToSend);
                 formData.append('content', text);
                 if (conversationId) formData.append('conversation_id', conversationId);
-                const resp = await API.request('/conversation/attachment', {
-                    method: 'POST',
-                    body: formData,
-                });
+                const rawResp = await API.uploadFile('/conversation/attachment', formData);
+                if (!rawResp.ok) {
+                    const errBody = await rawResp.json().catch(() => ({}));
+                    throw new Error(errBody.detail || `HTTP ${rawResp.status}`);
+                }
+                const resp = await rawResp.json();
                 hideTyping();
                 addMessage('assistant', resp.content, resp.intent, resp.personality_mode);
                 if (resp.conversation_id) conversationId = resp.conversation_id;

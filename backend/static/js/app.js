@@ -175,8 +175,8 @@ window.App = (() => {
     }
 
     // Boot
-    document.addEventListener('DOMContentLoaded', () => {
-        if (Auth.checkAuth()) {
+    document.addEventListener('DOMContentLoaded', async () => {
+        if (await Auth.checkAuth()) {
             init();
         }
     });

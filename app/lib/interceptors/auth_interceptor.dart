@@ -20,6 +20,11 @@ class AuthInterceptor extends Interceptor {
   final FlutterSecureStorage _storage;
   final OnUnauthorizedCallback _onUnauthorized;
   final Dio? _refreshDio;
+  final String? Function()? _tokenFallback;
+  final String? Function()? _refreshTokenFallback;
+  final bool Function()? _shouldPersistTokens;
+  final void Function(String newAccessToken, String? newRefreshToken)?
+      _onTokenRefreshed;
 
   static const String _tokenKey = 'Hermione_jwt_token';
   static const String _refreshTokenKey = 'Hermione_refresh_token';
@@ -30,21 +35,42 @@ class AuthInterceptor extends Interceptor {
   /// [storage] - The secure storage instance for reading/deleting JWT tokens.
   /// [onUnauthorized] - Callback triggered on unrecoverable 401 responses.
   /// [refreshDio] - Optional Dio client used for POST /api/v1/auth/refresh and retry.
+  /// [tokenFallback] - Optional in-memory access token fallback (used when rememberMe is false).
+  /// [refreshTokenFallback] - Optional in-memory refresh token fallback.
+  /// [shouldPersistTokens] - Whether refreshed tokens should be written back to storage.
+  /// [onTokenRefreshed] - Callback invoked when token rotation succeeds.
   AuthInterceptor({
     required FlutterSecureStorage storage,
     required OnUnauthorizedCallback onUnauthorized,
     Dio? refreshDio,
+    String? Function()? tokenFallback,
+    String? Function()? refreshTokenFallback,
+    bool Function()? shouldPersistTokens,
+    void Function(String newAccessToken, String? newRefreshToken)?
+        onTokenRefreshed,
   })  : _storage = storage,
         _onUnauthorized = onUnauthorized,
-        _refreshDio = refreshDio;
+        _refreshDio = refreshDio,
+        _tokenFallback = tokenFallback,
+        _refreshTokenFallback = refreshTokenFallback,
+        _shouldPersistTokens = shouldPersistTokens,
+        _onTokenRefreshed = onTokenRefreshed;
 
-  /// Adds the Authorization header with the stored JWT token to every request.
+  /// Adds the Authorization header with the stored (or in-memory) JWT token to every request.
   @override
   void onRequest(
     RequestOptions options,
     RequestInterceptorHandler handler,
   ) async {
-    final token = await _storage.read(key: _tokenKey);
+    String? token;
+    try {
+      token = await _storage.read(key: _tokenKey);
+    } catch (_) {
+      token = null;
+    }
+    if (token == null || token.isEmpty) {
+      token = _tokenFallback?.call();
+    }
     if (token != null && token.isNotEmpty) {
       options.headers['Authorization'] = 'Bearer $token';
     }
@@ -62,7 +88,15 @@ class AuthInterceptor extends Interceptor {
   ) async {
     if (err.response?.statusCode == 401) {
       final alreadyRetried = err.requestOptions.extra[_retriedKey] == true;
-      final refreshToken = await _storage.read(key: _refreshTokenKey);
+      String? refreshToken;
+      try {
+        refreshToken = await _storage.read(key: _refreshTokenKey);
+      } catch (_) {
+        refreshToken = null;
+      }
+      if (refreshToken == null || refreshToken.isEmpty) {
+        refreshToken = _refreshTokenFallback?.call();
+      }
 
       if (!alreadyRetried &&
           _refreshDio != null &&
@@ -78,10 +112,21 @@ class AuthInterceptor extends Interceptor {
           final newRefresh = data['refresh_token'] as String?;
 
           if (newAccess != null && newAccess.isNotEmpty) {
-            await _storage.write(key: _tokenKey, value: newAccess);
-            if (newRefresh != null && newRefresh.isNotEmpty) {
-              await _storage.write(key: _refreshTokenKey, value: newRefresh);
+            final shouldPersist = _shouldPersistTokens?.call() ?? true;
+            if (shouldPersist) {
+              try {
+                await _storage.write(key: _tokenKey, value: newAccess);
+                if (newRefresh != null && newRefresh.isNotEmpty) {
+                  await _storage.write(
+                    key: _refreshTokenKey,
+                    value: newRefresh,
+                  );
+                }
+              } catch (_) {
+                // Non-fatal on restricted storage
+              }
             }
+            _onTokenRefreshed?.call(newAccess, newRefresh);
 
             // Retry original request with refreshed access token
             final retryOptions = err.requestOptions;
@@ -98,8 +143,10 @@ class AuthInterceptor extends Interceptor {
       }
 
       // Remove stored tokens
-      await _storage.delete(key: _tokenKey);
-      await _storage.delete(key: _refreshTokenKey);
+      try {
+        await _storage.delete(key: _tokenKey);
+        await _storage.delete(key: _refreshTokenKey);
+      } catch (_) {}
 
       // Trigger auth state reset and redirect to login
       await _onUnauthorized();

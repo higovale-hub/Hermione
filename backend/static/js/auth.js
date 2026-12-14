@@ -5,6 +5,8 @@ window.Auth = (() => {
     let isRegisterMode = false;
 
     function showLogin() {
+        const rememberEl = document.getElementById('login-remember');
+        if (rememberEl) rememberEl.checked = API.getRememberMe();
         document.getElementById('login-screen').classList.remove('hidden');
         document.getElementById('app-screen').classList.add('hidden');
     }
@@ -49,9 +51,11 @@ window.Auth = (() => {
     }
 
     async function handleLogin() {
-        const email = document.getElementById('login-email').value.trim();
+        const email = document.getElementById('login-email').value.trim().toLowerCase();
         const password = document.getElementById('login-password').value;
         const name = document.getElementById('login-name').value.trim();
+        const rememberEl = document.getElementById('login-remember');
+        const rememberMe = rememberEl ? rememberEl.checked : true;
 
         if (!email || !password) {
             showError('Preencha email e senha.');
@@ -78,7 +82,7 @@ window.Auth = (() => {
 
             if (resp.ok) {
                 const data = await resp.json();
-                API.setToken(data.access_token);
+                API.setTokens(data.access_token, data.refresh_token || null, rememberMe);
                 showApp();
                 window.App.init();
             } else {
@@ -99,14 +103,21 @@ window.Auth = (() => {
         showLogin();
     }
 
-    function checkAuth() {
+    async function checkAuth() {
         if (API.isAuthenticated()) {
             showApp();
             return true;
-        } else {
-            showLogin();
-            return false;
         }
+        // Try silent renewal if a refresh_token was saved (Remember Me)
+        if (API.getRefreshToken()) {
+            const refreshed = await API.refreshAccessToken();
+            if (refreshed) {
+                showApp();
+                return true;
+            }
+        }
+        showLogin();
+        return false;
     }
 
     return { showLogin, showApp, toggleMode, handleLogin, logout, checkAuth };

@@ -24,11 +24,18 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   bool _obscurePassword = true;
   bool _isRegisterMode = false;
+  late bool _rememberMe;
 
   /// Tracks whether the user has interacted with the field at least once
   /// so we only show inline validation after first interaction.
   bool _emailTouched = false;
   bool _passwordTouched = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _rememberMe = ref.read(authProvider).rememberMe;
+  }
 
   @override
   void dispose() {
@@ -55,11 +62,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       await ref.read(authProvider.notifier).register(
             email: _emailController.text.trim().toLowerCase(),
             password: _passwordController.text,
+            rememberMe: _rememberMe,
           );
     } else {
       await ref.read(authProvider.notifier).login(
             email: _emailController.text.trim().toLowerCase(),
             password: _passwordController.text,
+            rememberMe: _rememberMe,
           );
     }
   }
@@ -193,7 +202,30 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       }
                     },
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 8),
+
+                  // Remember login checkbox
+                  CheckboxListTile(
+                    key: const Key('remember_me_checkbox'),
+                    value: _rememberMe,
+                    onChanged: authState.isLoading
+                        ? null
+                        : (value) {
+                            setState(() {
+                              _rememberMe = value ?? true;
+                            });
+                          },
+                    title: const Text(
+                      'Lembrar meu login',
+                      style: TextStyle(fontSize: 14),
+                    ),
+                    controlAffinity: ListTileControlAffinity.leading,
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    activeColor: Colors.teal,
+                    checkColor: Colors.white,
+                  ),
+                  const SizedBox(height: 8),
 
                   // Error message from AuthProvider (401, 409, 422 errors)
                   if (authState.error != null && authState.error!.isNotEmpty)
