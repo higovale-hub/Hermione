@@ -53,12 +53,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
     if (_isRegisterMode) {
       await ref.read(authProvider.notifier).register(
-            email: _emailController.text.trim(),
+            email: _emailController.text.trim().toLowerCase(),
             password: _passwordController.text,
           );
     } else {
       await ref.read(authProvider.notifier).login(
-            email: _emailController.text.trim(),
+            email: _emailController.text.trim().toLowerCase(),
             password: _passwordController.text,
           );
     }

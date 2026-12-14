@@ -6,7 +6,7 @@ from datetime import datetime, timezone
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from jose import JWTError, jwt
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -61,7 +61,10 @@ async def login(
     _rate_limit: None = Depends(check_login_rate_limit),
 ):
     """Authenticate user with email/password and return JWT token pair."""
-    result = await db.execute(select(User).where(User.email == request.email))
+    normalized_email = request.email.strip().lower()
+    result = await db.execute(
+        select(User).where(func.lower(User.email) == normalized_email)
+    )
     user = result.scalar_one_or_none()
 
     if user is None or not verify_password(request.password, user.hashed_password):
@@ -97,8 +100,11 @@ async def register(request: RegisterRequest, db: AsyncSession = Depends(get_db))
             detail="Registro desabilitado",
         )
 
-    # Check if email already exists
-    result = await db.execute(select(User).where(User.email == request.email))
+    # Check if email already exists (case-insensitive)
+    normalized_email = request.email.strip().lower()
+    result = await db.execute(
+        select(User).where(func.lower(User.email) == normalized_email)
+    )
     existing_user = result.scalar_one_or_none()
 
     if existing_user is not None:
@@ -110,7 +116,7 @@ async def register(request: RegisterRequest, db: AsyncSession = Depends(get_db))
     # Create new user with default role
     hashed = hash_password(request.password)
     user = User(
-        email=request.email,
+        email=normalized_email,
         hashed_password=hashed,
         name=request.name,
         role=UserRole.USER.value,

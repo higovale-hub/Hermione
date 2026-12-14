@@ -48,12 +48,16 @@ class AuthService {
         );
       }
 
-      await _storage.write(key: _tokenKey, value: token);
-      final refreshToken = data['refresh_token'];
-      if (refreshToken is String && refreshToken.isNotEmpty) {
-        await _storage.write(key: _refreshTokenKey, value: refreshToken);
+      try {
+        await _storage.write(key: _tokenKey, value: token);
+        final refreshToken = data['refresh_token'];
+        if (refreshToken is String && refreshToken.isNotEmpty) {
+          await _storage.write(key: _refreshTokenKey, value: refreshToken);
+        }
+        await _storage.write(key: _emailKey, value: email);
+      } catch (_) {
+        // Non-fatal on restricted Web/Safari private storage; in-memory AuthState still works.
       }
-      await _storage.write(key: _emailKey, value: email);
       return token;
     } on AuthException {
       rethrow;
@@ -89,12 +93,16 @@ class AuthService {
         );
       }
 
-      await _storage.write(key: _tokenKey, value: token);
-      final refreshToken = data['refresh_token'];
-      if (refreshToken is String && refreshToken.isNotEmpty) {
-        await _storage.write(key: _refreshTokenKey, value: refreshToken);
+      try {
+        await _storage.write(key: _tokenKey, value: token);
+        final refreshToken = data['refresh_token'];
+        if (refreshToken is String && refreshToken.isNotEmpty) {
+          await _storage.write(key: _refreshTokenKey, value: refreshToken);
+        }
+        await _storage.write(key: _emailKey, value: email);
+      } catch (_) {
+        // Non-fatal on restricted Web/Safari private storage; in-memory AuthState still works.
       }
-      await _storage.write(key: _emailKey, value: email);
       return token;
     } on AuthException {
       rethrow;
@@ -197,6 +205,11 @@ class AuthService {
         return AuthException(
           'Campos inválidos. Verifique os dados informados.',
           statusCode: 422,
+        );
+      case 429:
+        return AuthException(
+          'Muitas tentativas de login. Aguarde alguns minutos e tente novamente.',
+          statusCode: 429,
         );
       default:
         return AuthException(
