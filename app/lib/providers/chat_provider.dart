@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
@@ -230,6 +231,91 @@ class ChatNotifier extends StateNotifier<ChatState> {
       _sendViaWebSocket(trimmed);
     } else {
       await _sendViaHttp(trimmed);
+    }
+  }
+
+  /// Sends a camera photo or file attachment (PDF, Excel, CSV, text, image)
+  /// with an optional text caption to `/api/v1/conversation/attachment`.
+  Future<void> sendMessageWithAttachment({
+    required Uint8List bytes,
+    required String filename,
+    required String attachmentType,
+    String caption = '',
+  }) async {
+    final trimmedCaption = caption.trim();
+    final displayText = trimmedCaption.isNotEmpty
+        ? trimmedCaption
+        : (attachmentType == 'image'
+            ? 'Foto enviada para análise'
+            : 'Arquivo anexado: $filename');
+
+    final userMessage = ChatMessage.user(
+      displayText,
+      attachmentName: filename,
+      attachmentType: attachmentType,
+      attachmentBytes: attachmentType == 'image' ? bytes : null,
+    );
+
+    state = state.copyWith(
+      messages: [...state.messages, userMessage],
+      isLoading: true,
+      error: null,
+    );
+    _enforceMessageLimit();
+
+    try {
+      final dio = _createDio();
+      final formData = FormData.fromMap({
+        'file': MultipartFile.fromBytes(bytes, filename: filename),
+        'content': trimmedCaption,
+        if (state.conversationId != null)
+          'conversation_id': state.conversationId,
+      });
+
+      final response = await dio.post(
+        ApiConfig.attachmentPath,
+        data: formData,
+        options: Options(
+          receiveTimeout: const Duration(seconds: 90),
+          sendTimeout: const Duration(seconds: 60),
+          headers: {'Content-Type': 'multipart/form-data'},
+        ),
+      );
+
+      final data = response.data as Map<String, dynamic>;
+      final assistantMessage = ChatMessage(
+        content:
+            data['content'] as String? ?? data['response'] as String? ?? '',
+        role: 'assistant',
+        conversationId: data['conversation_id'] as String?,
+        intent: data['intent'] as String?,
+        timestamp: DateTime.now(),
+        personalityMode: data['personality_mode'] as String?,
+      );
+
+      state = state.copyWith(
+        messages: [...state.messages, assistantMessage],
+        conversationId:
+            data['conversation_id'] as String? ?? state.conversationId,
+        isLoading: false,
+      );
+
+      _updatePersonalityMode(data);
+      _enforceMessageLimit();
+    } on DioException catch (e) {
+      final detail = e.response?.data is Map
+          ? ((e.response!.data as Map)['detail'] as String? ??
+              (e.response!.data as Map)['message'] as String?)
+          : null;
+      state = state.copyWith(
+        isLoading: false,
+        error: detail ?? _extractDioError(e),
+      );
+    } catch (e) {
+      state = state.copyWith(
+        isLoading: false,
+        error: 'Erro ao enviar anexo: $e',
+      );
     }
   }
 

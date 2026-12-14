@@ -5,6 +5,31 @@ window.Chat = (() => {
     let conversationId = null;
     let streamingEl = null;
     let streamingText = '';
+    let pendingFile = null;
+
+    function onFileSelected(inputEl) {
+        const file = inputEl.files && inputEl.files[0];
+        if (!file) return;
+        pendingFile = file;
+        const preview = document.getElementById('chat-attachment-preview');
+        const label = document.getElementById('chat-attachment-label');
+        if (preview && label) {
+            const sizeKb = (file.size / 1024).toFixed(1);
+            const icon = file.type.startsWith('image/') ? '📸' : '📎';
+            label.textContent = `${icon} ${file.name} (${sizeKb} KB)`;
+            preview.classList.remove('hidden');
+        }
+    }
+
+    function clearAttachment() {
+        pendingFile = null;
+        const preview = document.getElementById('chat-attachment-preview');
+        if (preview) preview.classList.add('hidden');
+        const cam = document.getElementById('chat-camera-input');
+        const doc = document.getElementById('chat-file-input');
+        if (cam) cam.value = '';
+        if (doc) doc.value = '';
+    }
 
     function init() {
         // Set up WebSocket message handler (supports streaming + legacy frames)
@@ -51,7 +76,32 @@ window.Chat = (() => {
     async function send() {
         const input = document.getElementById('chat-input');
         const text = input.value.trim();
-        if (!text) return;
+        if (!text && !pendingFile) return;
+
+        if (pendingFile) {
+            const fileToSend = pendingFile;
+            clearAttachment();
+            input.value = '';
+            addMessage('user', text ? `📎 ${fileToSend.name}\n${text}` : `📎 ${fileToSend.name}`);
+            showTyping();
+            try {
+                const formData = new FormData();
+                formData.append('file', fileToSend);
+                formData.append('content', text);
+                if (conversationId) formData.append('conversation_id', conversationId);
+                const resp = await API.request('/conversation/attachment', {
+                    method: 'POST',
+                    body: formData,
+                });
+                hideTyping();
+                addMessage('assistant', resp.content, resp.intent, resp.personality_mode);
+                if (resp.conversation_id) conversationId = resp.conversation_id;
+            } catch (e) {
+                hideTyping();
+                addMessage('system', 'Erro ao enviar anexo. Verifique o formato (foto, PDF, planilha ou texto) e a conexão.');
+            }
+            return;
+        }
 
         input.value = '';
         addMessage('user', text);
@@ -166,5 +216,5 @@ window.Chat = (() => {
         return div.innerHTML;
     }
 
-    return { init, send, addMessage };
+    return { init, send, addMessage, onFileSelected, clearAttachment };
 })();

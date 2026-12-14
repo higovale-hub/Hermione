@@ -21,6 +21,7 @@ class ApiConfig {
   static const String loginPath = '/api/v1/auth/login';
   static const String refreshPath = '/api/v1/auth/refresh';
   static const String messagePath = '/api/v1/conversation/message';
+  static const String attachmentPath = '/api/v1/conversation/attachment';
   static const String wsPath = '/api/v1/conversation/ws';
   static const String transcribePath = '/api/v1/voice/transcribe';
   static const String synthesizePath = '/api/v1/voice/synthesize';

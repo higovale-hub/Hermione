@@ -5,12 +5,13 @@ import logging
 import uuid
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Query, WebSocket, WebSocketDisconnect, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect, status
 from pydantic import BaseModel
 from sqlalchemy import desc, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.agent import process_message, process_message_stream, AgentResponse
+from app.core.attachments import AttachmentError, process_message_with_attachment
 from app.core.auth import get_current_user, verify_token
 from app.models.conversation import Conversation
 from app.models.database import get_db
@@ -36,6 +37,14 @@ class MessageResponse(BaseModel):
     conversation_id: str
     intent: str | None = None
     personality_mode: str | None = None
+
+
+class AttachmentMessageResponse(MessageResponse):
+    """Resposta do agente para mensagens com foto ou arquivo anexado."""
+
+    attachment_name: str
+    attachment_type: str
+    attachment_summary: str
 
 
 class ConversationSummaryResponse(BaseModel):
@@ -121,6 +130,33 @@ async def send_message(
         intent=agent_response.intent,
         personality_mode=agent_response.personality_mode,
     )
+
+
+@router.post("/attachment", response_model=AttachmentMessageResponse)
+async def send_attachment_message(
+    file: UploadFile = File(...),
+    content: str = Form(default=""),
+    conversation_id: str | None = Form(default=None),
+    current_user: User = Depends(get_current_user),
+):
+    """Envia foto da câmera ou arquivo (PDF, Excel, CSV, texto) para análise da Hermione."""
+    raw_bytes = await file.read()
+    try:
+        result = await process_message_with_attachment(
+            file_bytes=raw_bytes,
+            filename=file.filename or "anexo",
+            content_type=file.content_type,
+            message=content,
+            user_id=str(current_user.id),
+            conversation_id=conversation_id or None,
+        )
+    except AttachmentError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=str(exc),
+        ) from exc
+
+    return AttachmentMessageResponse(**result)
 
 
 @router.get("/history", response_model=list[ConversationSummaryResponse])

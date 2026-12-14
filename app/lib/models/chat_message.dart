@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 /// Status of a chat message in the system.
 enum MessageStatus { sent, pending, failed }
 
@@ -11,6 +13,9 @@ class ChatMessage {
     this.timestamp,
     this.personalityMode,
     this.status = MessageStatus.sent,
+    this.attachmentName,
+    this.attachmentType,
+    this.attachmentBytes,
   });
 
   /// The text content of the message.
@@ -35,6 +40,15 @@ class ChatMessage {
   /// The delivery status of this message.
   final MessageStatus status;
 
+  /// Optional attached filename (photo, PDF, Excel, CSV, etc.).
+  final String? attachmentName;
+
+  /// Optional attachment category: 'image', 'pdf', 'spreadsheet', 'document'.
+  final String? attachmentType;
+
+  /// Optional in-memory bytes for displaying image thumbnails locally.
+  final Uint8List? attachmentBytes;
+
   /// Creates a ChatMessage from a JSON map (e.g., from WebSocket or API response).
   factory ChatMessage.fromJson(Map<String, dynamic> json) {
     return ChatMessage(
@@ -47,16 +61,26 @@ class ChatMessage {
           : DateTime.now(),
       personalityMode: json['personality_mode'] as String?,
       status: _parseMessageStatus(json['status'] as String?),
+      attachmentName: json['attachment_name'] as String?,
+      attachmentType: json['attachment_type'] as String?,
     );
   }
 
   /// Creates a user message with pending status.
-  factory ChatMessage.user(String content) {
+  factory ChatMessage.user(
+    String content, {
+    String? attachmentName,
+    String? attachmentType,
+    Uint8List? attachmentBytes,
+  }) {
     return ChatMessage(
       content: content,
       role: 'user',
       timestamp: DateTime.now(),
       status: MessageStatus.pending,
+      attachmentName: attachmentName,
+      attachmentType: attachmentType,
+      attachmentBytes: attachmentBytes,
     );
   }
 
@@ -81,6 +105,8 @@ class ChatMessage {
       if (intent != null) 'intent': intent,
       if (timestamp != null) 'timestamp': timestamp!.toIso8601String(),
       if (personalityMode != null) 'personality_mode': personalityMode,
+      if (attachmentName != null) 'attachment_name': attachmentName,
+      if (attachmentType != null) 'attachment_type': attachmentType,
       'status': status.name,
     };
   }
@@ -94,6 +120,9 @@ class ChatMessage {
     DateTime? timestamp,
     String? personalityMode,
     MessageStatus? status,
+    String? attachmentName,
+    String? attachmentType,
+    Uint8List? attachmentBytes,
   }) {
     return ChatMessage(
       content: content ?? this.content,
@@ -103,6 +132,9 @@ class ChatMessage {
       timestamp: timestamp ?? this.timestamp,
       personalityMode: personalityMode ?? this.personalityMode,
       status: status ?? this.status,
+      attachmentName: attachmentName ?? this.attachmentName,
+      attachmentType: attachmentType ?? this.attachmentType,
+      attachmentBytes: attachmentBytes ?? this.attachmentBytes,
     );
   }
 

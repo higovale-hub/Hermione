@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:typed_data';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../helpers/personality_mode_helper.dart';
 import '../models/chat_message.dart';
@@ -39,6 +42,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// Timer for the 500ms hold threshold.
   Timer? _holdTimer;
 
+  /// Currently selected photo or file waiting to be sent.
+  _PendingAttachment? _pendingAttachment;
+
+  final ImagePicker _imagePicker = ImagePicker();
+
   @override
   void initState() {
     super.initState();
@@ -60,9 +68,12 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     });
   }
 
-  /// Whether the current text input is valid for sending.
+  /// Whether the current text input or attachment is valid for sending.
   bool get _isMessageValid {
     final text = _textController.text.trim();
+    if (_pendingAttachment != null) {
+      return text.length <= 2000;
+    }
     return text.isNotEmpty && text.length <= 2000;
   }
 
@@ -70,9 +81,168 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final text = _textController.text.trim();
     if (!_isMessageValid) return;
 
+    final attachment = _pendingAttachment;
+    if (attachment != null) {
+      setState(() => _pendingAttachment = null);
+      _textController.clear();
+      ref.read(chatProvider.notifier).sendMessageWithAttachment(
+            bytes: attachment.bytes,
+            filename: attachment.filename,
+            attachmentType: attachment.attachmentType,
+            caption: text,
+          );
+      _scrollToBottom();
+      return;
+    }
+
     ref.read(chatProvider.notifier).sendMessage(text);
     _textController.clear();
     _scrollToBottom();
+  }
+
+  String _classifyAttachmentType(String filename) {
+    final lower = filename.toLowerCase();
+    if (lower.endsWith('.jpg') ||
+        lower.endsWith('.jpeg') ||
+        lower.endsWith('.png') ||
+        lower.endsWith('.webp') ||
+        lower.endsWith('.gif')) {
+      return 'image';
+    }
+    if (lower.endsWith('.pdf')) return 'pdf';
+    if (lower.endsWith('.xlsx') ||
+        lower.endsWith('.xlsm') ||
+        lower.endsWith('.csv') ||
+        lower.endsWith('.tsv')) {
+      return 'spreadsheet';
+    }
+    return 'document';
+  }
+
+  Future<void> _pickImage(ImageSource source) async {
+    try {
+      final picked = await _imagePicker.pickImage(
+        source: source,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
+      );
+      if (picked == null) return;
+      final bytes = await picked.readAsBytes();
+      final name = picked.name.isNotEmpty
+          ? picked.name
+          : 'foto_${DateTime.now().millisecondsSinceEpoch}.jpg';
+      if (!mounted) return;
+      setState(() {
+        _pendingAttachment = _PendingAttachment(
+          bytes: bytes,
+          filename: name,
+          attachmentType: 'image',
+        );
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Não foi possível acessar a câmera/imagem: $e'),
+          backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  Future<void> _pickDocument() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const [
+          'pdf',
+          'xlsx',
+          'xlsm',
+          'csv',
+          'tsv',
+          'txt',
+          'md',
+          'json',
+          'jpg',
+          'jpeg',
+          'png',
+          'webp',
+        ],
+        withData: true,
+      );
+      if (result == null || result.files.isEmpty) return;
+      final file = result.files.first;
+      final bytes = file.bytes;
+      if (bytes == null || bytes.isEmpty) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Não foi possível ler o arquivo selecionado.'),
+            backgroundColor: Colors.red.shade700,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+        return;
+      }
+      if (!mounted) return;
+      setState(() {
+        _pendingAttachment = _PendingAttachment(
+          bytes: bytes,
+          filename: file.name,
+          attachmentType: _classifyAttachmentType(file.name),
+        );
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Erro ao selecionar arquivo: $e'),
+          backgroundColor: Colors.red.shade700,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  void _showAttachmentOptions() {
+    showModalBottomSheet<void>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt, color: Colors.tealAccent),
+              title: const Text('Tirar foto com a câmera'),
+              subtitle: const Text('Pratos, rótulos nutricionais ou exames'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickImage(ImageSource.camera);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library, color: Colors.tealAccent),
+              title: const Text('Escolher foto da galeria'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickImage(ImageSource.gallery);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.description, color: Colors.tealAccent),
+              title: const Text('Anexar PDF, planilha ou texto'),
+              subtitle: const Text('PDF, Excel (.xlsx), CSV, TXT, JSON'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _pickDocument();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   void _scrollToBottom() {
@@ -378,6 +548,77 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            if (_pendingAttachment != null)
+              Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Theme.of(context)
+                      .colorScheme
+                      .surfaceContainerHighest
+                      .withOpacity(0.7),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  children: [
+                    if (_pendingAttachment!.attachmentType == 'image')
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(6),
+                        child: Image.memory(
+                          _pendingAttachment!.bytes,
+                          width: 40,
+                          height: 40,
+                          fit: BoxFit.cover,
+                        ),
+                      )
+                    else
+                      Icon(
+                        _pendingAttachment!.attachmentType == 'pdf'
+                            ? Icons.picture_as_pdf
+                            : _pendingAttachment!.attachmentType ==
+                                    'spreadsheet'
+                                ? Icons.table_chart
+                                : Icons.insert_drive_file,
+                        color: Colors.tealAccent,
+                        size: 28,
+                      ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _pendingAttachment!.filename,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          Text(
+                            '${(_pendingAttachment!.bytes.length / 1024).toStringAsFixed(1)} KB',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.grey.shade400,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () =>
+                          setState(() => _pendingAttachment = null),
+                      icon: const Icon(Icons.close, size: 18),
+                      tooltip: 'Remover anexo',
+                      padding: EdgeInsets.zero,
+                      constraints:
+                          const BoxConstraints(minWidth: 32, minHeight: 32),
+                    ),
+                  ],
+                ),
+              ),
             Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
@@ -394,8 +635,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                       : _onMicLongPressEnd,
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
-                    width: 44,
-                    height: 44,
+                    width: 40,
+                    height: 40,
                     decoration: BoxDecoration(
                       color: isRecording
                           ? Colors.red
@@ -414,11 +655,33 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     child: Icon(
                       isRecording ? Icons.stop : Icons.mic,
                       color: Colors.white,
-                      size: 22,
+                      size: 20,
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 2),
+                // Camera direct capture button
+                IconButton(
+                  onPressed: (isLoading || isRecording)
+                      ? null
+                      : () => _pickImage(ImageSource.camera),
+                  icon: const Icon(Icons.camera_alt_outlined, size: 22),
+                  tooltip: 'Tirar foto',
+                  padding: const EdgeInsets.all(6),
+                  constraints:
+                      const BoxConstraints(minWidth: 36, minHeight: 36),
+                ),
+                // File attachment button (PDF, spreadsheets, gallery, text)
+                IconButton(
+                  onPressed:
+                      (isLoading || isRecording) ? null : _showAttachmentOptions,
+                  icon: const Icon(Icons.attach_file, size: 22),
+                  tooltip: 'Anexar arquivo',
+                  padding: const EdgeInsets.all(6),
+                  constraints:
+                      const BoxConstraints(minWidth: 36, minHeight: 36),
+                ),
+                const SizedBox(width: 2),
                 // Text input with 2000 char limit
                 Expanded(
                   child: TextField(
@@ -707,6 +970,55 @@ class _MessageBubble extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  if (message.attachmentBytes != null &&
+                      message.attachmentType == 'image')
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: Image.memory(
+                          message.attachmentBytes!,
+                          width: 200,
+                          height: 160,
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                  if (message.attachmentName != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            message.attachmentType == 'image'
+                                ? Icons.image
+                                : message.attachmentType == 'pdf'
+                                    ? Icons.picture_as_pdf
+                                    : message.attachmentType == 'spreadsheet'
+                                        ? Icons.table_chart
+                                        : Icons.attach_file,
+                            size: 14,
+                            color: isUser ? Colors.tealAccent : Colors.white70,
+                          ),
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              message.attachmentName!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: isUser
+                                    ? Colors.tealAccent.withOpacity(0.9)
+                                    : Colors.white70,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                   Text(
                     message.content,
                     style: TextStyle(
@@ -889,4 +1201,17 @@ class _PulsingDotState extends State<_PulsingDot>
       ),
     );
   }
+}
+
+/// Holds a photo or document picked by the user before sending.
+class _PendingAttachment {
+  const _PendingAttachment({
+    required this.bytes,
+    required this.filename,
+    required this.attachmentType,
+  });
+
+  final Uint8List bytes;
+  final String filename;
+  final String attachmentType;
 }
