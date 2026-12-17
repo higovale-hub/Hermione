@@ -305,6 +305,17 @@ async def handle_conversation_node(state: AgentState) -> AgentState:
     if nutrition_ctx:
         system_prompt = system_prompt + nutrition_ctx
 
+    # When ReAct tools are available, remind Hermione she can chain multiple tools
+    if default_tool_registry.list_tools():
+        system_prompt = (
+            system_prompt
+            + "\n\n[MODO AGENTE COM FERRAMENTAS]: Você possui ferramentas reais disponíveis "
+            "(busca na web, data/hora, calculadora, dispositivos/sensores/rotinas IoT e tabelas "
+            "nutricionais TACO/TBCA + IMC/TMB). Quando o pedido precisar de dados reais, cálculos "
+            "exatos ou múltiplas ações em sequência, chame as ferramentas necessárias e combine os "
+            "resultados antes de responder em português brasileiro."
+        )
+
     # Build LLM messages starting with personality system prompt
     llm_messages = [SystemMessage(content=system_prompt)]
 

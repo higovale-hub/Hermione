@@ -403,8 +403,8 @@ async def _handle_calculate_math(
     return {"expression": args.expression, "result": formatted}
 
 
-def build_default_tool_registry() -> ToolRegistry:
-    """Create and populate the default Hermione ToolRegistry with core tools."""
+def build_default_tool_registry(*, include_domain_tools: bool = True) -> ToolRegistry:
+    """Create and populate the default Hermione ToolRegistry with core & domain tools."""
     registry = ToolRegistry()
     registry.register(
         AgentTool(
@@ -436,6 +436,10 @@ def build_default_tool_registry() -> ToolRegistry:
             category="system",
         )
     )
+    if include_domain_tools:
+        from app.core.agent_tools import register_builtin_domain_tools
+
+        register_builtin_domain_tools(registry)
     return registry
 
 
