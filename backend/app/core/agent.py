@@ -310,9 +310,10 @@ async def handle_conversation_node(state: AgentState) -> AgentState:
         system_prompt = (
             system_prompt
             + "\n\n[MODO AGENTE COM FERRAMENTAS]: Você possui ferramentas reais disponíveis "
-            "(busca na web, data/hora, calculadora, dispositivos/sensores/rotinas IoT e tabelas "
-            "nutricionais TACO/TBCA + IMC/TMB). Quando o pedido precisar de dados reais, cálculos "
-            "exatos ou múltiplas ações em sequência, chame as ferramentas necessárias e combine os "
+            "(tarefas, lembretes, notas/listas de compras, busca na web, data/hora, calculadora, "
+            "dispositivos/sensores/rotinas IoT e tabelas nutricionais TACO/TBCA + IMC/TMB). "
+            "Quando o usuário pedir para anotar, lembrar, organizar tarefas ou precisar de dados "
+            "reais/múltiplas ações em sequência, chame as ferramentas necessárias e combine os "
             "resultados antes de responder em português brasileiro."
         )
 

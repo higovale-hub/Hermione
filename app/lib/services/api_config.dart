@@ -46,4 +46,17 @@ class ApiConfig {
       '/api/v1/notifications/register';
   static const String notificationPreferencesPath =
       '/api/v1/notifications/preferences';
+
+  // Personal assistant (Tasks, Reminders, Notes/Lists)
+  static const String tasksPath = '/api/v1/tasks';
+  static String taskPath(String id) => '/api/v1/tasks/$id';
+  static String taskCompletePath(String id) => '/api/v1/tasks/$id/complete';
+
+  static const String remindersPath = '/api/v1/reminders';
+  static String reminderPath(String id) => '/api/v1/reminders/$id';
+  static String reminderSnoozePath(String id) => '/api/v1/reminders/$id/snooze';
+
+  static const String notesPath = '/api/v1/notes';
+  static String notePath(String id) => '/api/v1/notes/$id';
+  static String noteItemsPath(String id) => '/api/v1/notes/$id/items';
 }

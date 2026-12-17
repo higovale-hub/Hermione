@@ -646,4 +646,8 @@ def register_builtin_domain_tools(registry: ToolRegistry) -> ToolRegistry:
     ]
     for tool in tools:
         registry.register(tool)
+
+    from app.core.productivity_tools import register_productivity_tools
+
+    register_productivity_tools(registry)
     return registry

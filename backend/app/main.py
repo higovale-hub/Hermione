@@ -59,6 +59,9 @@ async def lifespan(app: FastAPI):
         Routine,
         PushToken,
         NotificationPreference,
+        PersonalTask,
+        Reminder,
+        PersonalNote,
     )
 
     try:

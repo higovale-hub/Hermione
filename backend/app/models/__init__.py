@@ -7,6 +7,7 @@ from app.models.learned_fact import LearnedFact
 from app.models.message import Message
 from app.models.notification import NotificationPreference, PushToken
 from app.models.person import Person
+from app.models.productivity import PersonalNote, PersonalTask, Reminder
 from app.models.refresh_token import RefreshToken
 from app.models.routine import Routine
 from app.models.user import User, UserRole
@@ -19,8 +20,11 @@ __all__ = [
     "Message",
     "NotificationPreference",
     "Person",
+    "PersonalNote",
+    "PersonalTask",
     "PushToken",
     "RefreshToken",
+    "Reminder",
     "Routine",
     "User",
     "UserRole",

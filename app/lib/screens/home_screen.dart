@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:Hermione_app/providers/auth_provider.dart';
+import 'package:Hermione_app/screens/assistant_screen.dart';
 import 'package:Hermione_app/screens/chat_screen.dart';
 import 'package:Hermione_app/screens/devices_screen.dart';
 import 'package:Hermione_app/screens/routines_screen.dart';
@@ -25,6 +26,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// Tab screens maintained in IndexedStack for state preservation.
   static const List<Widget> _screens = [
     ChatScreen(),
+    AssistantScreen(),
     DevicesScreen(),
     RoutinesScreen(),
     HistoryScreen(),
@@ -33,6 +35,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// Tab titles for the AppBar.
   static const List<String> _titles = [
     'Hermione',
+    'Agenda',
     'Dispositivos',
     'Rotinas',
     'Histórico',
@@ -87,6 +90,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             icon: Icon(Icons.chat_bubble_outlined),
             selectedIcon: Icon(Icons.chat_bubble),
             label: 'Chat',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.checklist_outlined),
+            selectedIcon: Icon(Icons.checklist),
+            label: 'Agenda',
           ),
           NavigationDestination(
             icon: Icon(Icons.devices_outlined),

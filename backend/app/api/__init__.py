@@ -10,6 +10,7 @@ from app.api.llm_status import router as llm_router
 from app.api.notifications import router as notifications_router
 from app.api.nutrition import router as nutrition_router
 from app.api.persons import router as persons_router
+from app.api.productivity import notes_router, reminders_router, tasks_router
 from app.api.routines import router as routines_router
 from app.api.voice import router as voice_router
 
@@ -23,5 +24,8 @@ router.include_router(llm_router)
 router.include_router(notifications_router, prefix="/notifications", tags=["notifications"])
 router.include_router(nutrition_router, prefix="/nutrition", tags=["nutrition"])
 router.include_router(persons_router, prefix="/persons", tags=["persons"])
+router.include_router(tasks_router, prefix="/tasks", tags=["tasks"])
+router.include_router(reminders_router, prefix="/reminders", tags=["reminders"])
+router.include_router(notes_router, prefix="/notes", tags=["notes"])
 router.include_router(routines_router, prefix="/routines", tags=["routines"])
 router.include_router(voice_router, prefix="/voice", tags=["voice"])
