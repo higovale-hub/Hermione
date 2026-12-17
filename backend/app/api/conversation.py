@@ -6,13 +6,14 @@ import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile, WebSocket, WebSocketDisconnect, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import desc, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.agent import process_message, process_message_stream, AgentResponse
 from app.core.attachments import AttachmentError, process_message_with_attachment
 from app.core.auth import get_current_user, verify_token
+from app.core.tool_registry import default_tool_registry
 from app.models.conversation import Conversation
 from app.models.database import get_db
 from app.models.message import Message
@@ -37,6 +38,7 @@ class MessageResponse(BaseModel):
     conversation_id: str
     intent: str | None = None
     personality_mode: str | None = None
+    tool_calls: list[dict] = Field(default_factory=list)
 
 
 class AttachmentMessageResponse(MessageResponse):
@@ -129,7 +131,19 @@ async def send_message(
         conversation_id=agent_response.conversation_id,
         intent=agent_response.intent,
         personality_mode=agent_response.personality_mode,
+        tool_calls=agent_response.tool_calls,
     )
+
+
+@router.get("/tools")
+async def list_agent_tools(
+    current_user: User = Depends(get_current_user),
+):
+    """Lista todas as ferramentas agênticas registradas no ToolRegistry da Hermione."""
+    return {
+        "tools": default_tool_registry.list_metadata(),
+        "total": len(default_tool_registry.list_tools()),
+    }
 
 
 @router.post("/attachment", response_model=AttachmentMessageResponse)
@@ -352,6 +366,7 @@ async def websocket_conversation(websocket: WebSocket):
                 "conversation_id": agent_response.conversation_id,
                 "intent": agent_response.intent,
                 "personality_mode": agent_response.personality_mode,
+                "tool_calls": agent_response.tool_calls,
             }
             await websocket.send_text(json.dumps(response_payload, ensure_ascii=False))
 

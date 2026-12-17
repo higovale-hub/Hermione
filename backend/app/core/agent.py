@@ -1,6 +1,7 @@
 """Agent Core - Orquestrador de conversação com LangGraph."""
 
 from collections.abc import AsyncIterator
+import asyncio
 import json
 import logging
 import uuid
@@ -9,7 +10,7 @@ from typing import Any, TypedDict
 import redis.asyncio as aioredis
 from langchain_core.messages import SystemMessage, HumanMessage, AIMessage
 from langgraph.graph import StateGraph, END
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.core.llm_provider import (
@@ -21,6 +22,8 @@ from app.core.llm_provider import (
     stream_with_fallback,
     LLMRole,
 )
+from app.core.react_agent import run_react_loop, supports_tool_calling
+from app.core.tool_registry import ToolContext, ToolExecutionEvent, default_tool_registry
 
 logger = logging.getLogger(__name__)
 
@@ -78,7 +81,7 @@ Exemplos:
 """
 
 
-class AgentState(TypedDict):
+class AgentState(TypedDict, total=False):
     """Estado do agente durante o processamento."""
     messages: list[dict]
     intent: str | None
@@ -89,6 +92,7 @@ class AgentState(TypedDict):
     person_id: str | None
     person_name: str | None
     personality_mode: str | None
+    tool_calls: list[dict[str, Any]]
 
 
 def _get_llm():
@@ -321,6 +325,37 @@ async def handle_conversation_node(state: AgentState) -> AgentState:
 
     try:
         llm = _get_conversation_llm()
+        if llm is None:
+            raise RuntimeError("No conversation LLM configured")
+
+        if supports_tool_calling(llm) and default_tool_registry.list_tools():
+            tool_ctx = ToolContext(
+                user_id=state.get("user_id", ""),
+                conversation_id=state.get("conversation_id", ""),
+                person_id=state.get("person_id"),
+                person_name=state.get("person_name"),
+            )
+            try:
+                react_result = await run_react_loop(
+                    llm_messages,
+                    context=tool_ctx,
+                    registry=default_tool_registry,
+                    llm=llm,
+                )
+                state["response"] = react_result.content
+                serialized_events = [e.model_dump(mode="json") for e in react_result.tool_events]
+                state["tool_calls"] = serialized_events
+                state["context"] = state.get("context", {})
+                state["context"]["tool_calls"] = serialized_events
+                if react_result.provider:
+                    state["context"]["llm_provider"] = react_result.provider
+                return state
+            except Exception as react_err:
+                logger.warning(
+                    "ReAct tool loop failed, falling back to direct LLM invocation: %s",
+                    react_err,
+                )
+
         response = await llm.ainvoke(llm_messages)
         state["response"] = response.content
     except Exception:
@@ -580,6 +615,7 @@ class AgentResponse(BaseModel):
     conversation_id: str
     intent: str
     personality_mode: str | None = None
+    tool_calls: list[dict[str, Any]] = Field(default_factory=list)
 
 
 # --- Routing function ---
@@ -726,6 +762,7 @@ async def process_message(
         "person_id": None,
         "person_name": None,
         "personality_mode": None,
+        "tool_calls": [],
     }
 
     # Invoke the compiled graph
@@ -736,12 +773,14 @@ async def process_message(
     response_content = final_state.get("response") or "Desculpe, não consegui processar sua mensagem."
     intent = final_state.get("intent") or "conversation"
     personality_mode = final_state.get("personality_mode")
+    tool_calls = final_state.get("tool_calls") or final_state.get("context", {}).get("tool_calls") or []
 
     return AgentResponse(
         content=response_content,
         conversation_id=conversation_id,
         intent=intent,
         personality_mode=personality_mode,
+        tool_calls=tool_calls,
     )
 
 
@@ -904,6 +943,99 @@ async def process_message_stream(
         "personality_mode": mode,
     }
 
+    tool_calls_payload: list[dict[str, Any]] = []
+
+    # Use ReAct tool-calling loop with real-time tool_call/tool_result WS events
+    # for conversational turns whenever tools are registered and supported by the LLM.
+    if intent == "conversation" and default_tool_registry.list_tools():
+        conv_llm = _get_conversation_llm()
+        if supports_tool_calling(conv_llm):
+            event_queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
+
+            async def _on_tool_call(call_info: dict[str, Any]) -> None:
+                await event_queue.put(
+                    {
+                        "type": "tool_call",
+                        "tool": call_info,
+                        "conversation_id": conversation_id,
+                        "intent": intent,
+                        "personality_mode": mode,
+                    }
+                )
+
+            async def _on_tool_result(event: ToolExecutionEvent) -> None:
+                await event_queue.put(
+                    {
+                        "type": "tool_result",
+                        "tool": event.model_dump(mode="json"),
+                        "conversation_id": conversation_id,
+                        "intent": intent,
+                        "personality_mode": mode,
+                    }
+                )
+
+            tool_ctx = ToolContext(
+                user_id=user_id,
+                conversation_id=conversation_id,
+                person_id=state.get("person_id"),
+                person_name=state.get("person_name"),
+            )
+
+            async def _run_react() -> Any:
+                try:
+                    return await run_react_loop(
+                        llm_messages,
+                        context=tool_ctx,
+                        registry=default_tool_registry,
+                        llm=conv_llm,
+                        on_tool_call=_on_tool_call,
+                        on_tool_result=_on_tool_result,
+                    )
+                finally:
+                    await event_queue.put(None)
+
+            react_task = asyncio.create_task(_run_react())
+            while True:
+                ws_event = await event_queue.get()
+                if ws_event is None:
+                    break
+                yield ws_event
+
+            try:
+                react_result = await react_task
+                full_response = react_result.content
+                tool_calls_payload = [
+                    e.model_dump(mode="json") for e in react_result.tool_events
+                ]
+                if react_result.provider:
+                    state["context"]["llm_provider"] = react_result.provider
+                state["tool_calls"] = tool_calls_payload
+                state["context"]["tool_calls"] = tool_calls_payload
+                state["response"] = full_response
+                await store_context_node(state)
+
+                yield {
+                    "type": "chunk",
+                    "delta": full_response,
+                    "conversation_id": conversation_id,
+                    "intent": intent,
+                    "personality_mode": mode,
+                }
+                yield {
+                    "type": "done",
+                    "content": full_response,
+                    "conversation_id": conversation_id,
+                    "intent": intent,
+                    "personality_mode": mode,
+                    "tool_calls": tool_calls_payload,
+                }
+                return
+            except Exception as react_err:
+                logger.warning(
+                    "Streaming ReAct loop failed, falling back to direct stream: %s",
+                    react_err,
+                )
+
     chunks: list[str] = []
     try:
         async for delta, provider in stream_with_fallback(role, llm_messages):
@@ -935,4 +1067,5 @@ async def process_message_stream(
         "conversation_id": conversation_id,
         "intent": intent,
         "personality_mode": mode,
+        "tool_calls": tool_calls_payload,
     }

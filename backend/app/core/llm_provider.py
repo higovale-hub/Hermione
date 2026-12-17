@@ -48,6 +48,7 @@ class LLMRole(str, Enum):
     DEV_TASK = "dev_task"          # Kiro spec generation (structured, long output)
     SEARCH = "search"              # Web search synthesis (factual, grounded)
     AUTOMATION = "automation"      # Natural-language routine extraction (JSON)
+    AGENT = "agent"                # ReAct agent loop with native tool calling
 
 
 # Default model mapping per role for Ollama
@@ -60,6 +61,7 @@ OLLAMA_MODEL_MAP = {
     LLMRole.DEV_TASK: "llama3.1:8b",
     LLMRole.SEARCH: "llama3.1:8b",
     LLMRole.AUTOMATION: "llama3.1:8b",
+    LLMRole.AGENT: "llama3.1:8b",
 }
 
 # Default task-based provider preference order (used in 'auto' routing mode)
@@ -112,6 +114,12 @@ DEFAULT_ROLE_ROUTING: dict[LLMRole, list[LLMProvider]] = {
         LLMProvider.OPENAI,
         LLMProvider.ANTHROPIC,
     ],
+    LLMRole.AGENT: [
+        LLMProvider.OPENAI,
+        LLMProvider.ANTHROPIC,
+        LLMProvider.GEMINI,
+        LLMProvider.OLLAMA,
+    ],
 }
 
 # Fast roles that benefit from smaller/faster cloud models (e.g., Claude Haiku)
@@ -132,6 +140,7 @@ TEMPERATURE_MAP = {
     LLMRole.DEV_TASK: 0.3,
     LLMRole.SEARCH: 0.3,
     LLMRole.AUTOMATION: 0.0,
+    LLMRole.AGENT: 0.4,
 }
 
 # Default max_tokens per role
@@ -144,6 +153,7 @@ MAX_TOKENS_MAP = {
     LLMRole.DEV_TASK: 4000,
     LLMRole.SEARCH: 700,
     LLMRole.AUTOMATION: 500,
+    LLMRole.AGENT: 1200,
 }
 
 _PLACEHOLDER_KEYS = {"", "sk-placeholder", "change-me", "your-api-key", "placeholder"}
@@ -558,6 +568,54 @@ async def invoke_with_fallback(
 
     raise RuntimeError(
         f"All LLM providers failed for role '{role.value}': {last_error}"
+    ) from last_error
+
+
+async def invoke_with_tools_fallback(
+    role: LLMRole,
+    messages: list[Any],
+    tools: list[Any],
+    temperature: float | None = None,
+    max_tokens: int | None = None,
+) -> tuple[Any, LLMProvider]:
+    """Invoke an LLM with bound tools (`llm.bind_tools(tools)`), failing over across providers.
+
+    If a provider does not support `bind_tools` or raises at runtime, automatically
+    tries the next configured provider in the chain.
+    """
+    candidates = get_fallback_llms(role, temperature=temperature, max_tokens=max_tokens)
+    if not candidates:
+        raise RuntimeError(f"No LLM provider available for tool-calling role '{role.value}'")
+
+    last_error: Exception | None = None
+    for idx, (provider, llm) in enumerate(candidates):
+        if idx > 0:
+            llm_metrics["fallbacks"][f"{role.value}->{provider.value}"] += 1
+            logger.warning(
+                "Failing over tool-calling role=%s to fallback provider=%s",
+                role.value,
+                provider.value,
+            )
+        try:
+            llm_metrics["calls"][provider.value] += 1
+            if tools and hasattr(llm, "bind_tools"):
+                bound = llm.bind_tools(tools)
+                response = await bound.ainvoke(messages)
+            else:
+                response = await llm.ainvoke(messages)
+            return response, provider
+        except Exception as e:
+            last_error = e
+            llm_metrics["errors"][provider.value] += 1
+            logger.warning(
+                "Tool-calling provider %s failed for role=%s: %s",
+                provider.value,
+                role.value,
+                e,
+            )
+
+    raise RuntimeError(
+        f"All LLM providers failed tool calling for role '{role.value}': {last_error}"
     ) from last_error
 
 
