@@ -14,6 +14,7 @@ import 'package:Hermione_app/services/api_config.dart';
 import 'package:Hermione_app/services/notification_service.dart';
 import 'package:Hermione_app/screens/login_screen.dart';
 import 'package:Hermione_app/screens/home_screen.dart';
+import 'package:Hermione_app/theme/hermione_theme.dart';
 
 /// Global Dio instance configured with AuthInterceptor and RetryInterceptor.
 ///
@@ -87,110 +88,7 @@ class HermioneApp extends StatelessWidget {
     return MaterialApp(
       title: 'Hermione',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        colorScheme: ColorScheme.dark(
-          primary: Colors.teal,
-          secondary: Colors.tealAccent,
-          tertiary: Colors.tealAccent,
-          surface: const Color(0xFF1E1E2E),
-          onPrimary: Colors.white,
-          onSurface: Colors.grey.shade200,
-          surfaceContainerHighest: const Color(0xFF2A2A3E),
-        ),
-        scaffoldBackgroundColor: const Color(0xFF121220),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFF1E1E2E),
-          elevation: 0,
-          centerTitle: true,
-        ),
-        navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: const Color(0xFF1E1E2E),
-          indicatorColor: Colors.teal.withOpacity(0.3),
-          iconTheme: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.selected)) {
-              return const IconThemeData(color: Colors.tealAccent);
-            }
-            return IconThemeData(color: Colors.grey.shade400);
-          }),
-          labelTextStyle: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.selected)) {
-              return const TextStyle(
-                color: Colors.tealAccent,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              );
-            }
-            return TextStyle(
-              color: Colors.grey.shade400,
-              fontSize: 12,
-            );
-          }),
-          elevation: 0,
-          surfaceTintColor: Colors.transparent,
-        ),
-        cardTheme: CardThemeData(
-          color: const Color(0xFF1E1E2E),
-          elevation: 1,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-        ),
-        inputDecorationTheme: InputDecorationTheme(
-          filled: true,
-          fillColor: const Color(0xFF2A2A3E),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: BorderSide.none,
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: Colors.teal, width: 2),
-          ),
-        ),
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.teal,
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-            padding: const EdgeInsets.symmetric(vertical: 16),
-          ),
-        ),
-        filledButtonTheme: FilledButtonThemeData(
-          style: FilledButton.styleFrom(
-            backgroundColor: Colors.teal,
-            foregroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
-            ),
-          ),
-        ),
-        switchTheme: SwitchThemeData(
-          thumbColor: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.selected)) {
-              return Colors.tealAccent;
-            }
-            return Colors.grey;
-          }),
-          trackColor: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.selected)) {
-              return Colors.teal.withOpacity(0.4);
-            }
-            return Colors.grey.withOpacity(0.3);
-          }),
-        ),
-        progressIndicatorTheme: const ProgressIndicatorThemeData(
-          color: Colors.tealAccent,
-        ),
-        pageTransitionsTheme: const PageTransitionsTheme(
-          builders: {
-            TargetPlatform.android: FadeUpwardsPageTransitionsBuilder(),
-          },
-        ),
-      ),
+      theme: buildHermioneTheme(),
       home: const _AuthGate(),
     );
   }
@@ -308,7 +206,7 @@ class _AuthSplashScreen extends StatelessWidget {
             Icon(
               Icons.assistant,
               size: 72,
-              color: Colors.teal,
+              color: HermioneColors.accentPrimary,
             ),
             SizedBox(height: 16),
             Text(

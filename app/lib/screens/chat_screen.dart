@@ -12,6 +12,7 @@ import '../providers/auth_provider.dart';
 import '../providers/chat_provider.dart';
 import '../providers/voice_provider.dart';
 import '../services/websocket_service.dart' show WebSocketConnectionState;
+import '../theme/hermione_theme.dart';
 
 /// Chat screen with message list, text input, voice controls,
 /// personality mode indicator, and connection state indicators.
@@ -359,20 +360,34 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
       appBar: AppBar(
         title: AnimatedSwitcher(
           duration: const Duration(milliseconds: 300),
-          child: Row(
+          child: Container(
             key: ValueKey(chatState.personalityMode),
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                modeDisplay.emoji,
-                style: const TextStyle(fontSize: 20),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            decoration: BoxDecoration(
+              color: HermioneColors.accentSecondary.withOpacity(0.14),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: HermioneColors.accentSecondary.withOpacity(0.45),
               ),
-              const SizedBox(width: 8),
-              Text(
-                modeDisplay.text,
-                style: const TextStyle(fontSize: 16),
-              ),
-            ],
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  modeDisplay.emoji,
+                  style: const TextStyle(fontSize: 16),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  modeDisplay.text,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: HermioneColors.accentSecondary,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
         centerTitle: true,
@@ -550,18 +565,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     final isOverLimit = _charCount > 2000;
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-      decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surface,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.1),
-            blurRadius: 4,
-            offset: const Offset(0, -2),
-          ),
-        ],
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: const BoxDecoration(
+        color: HermioneColors.bgSurface,
+        border: Border(
+          top: BorderSide(color: HermioneColors.borderSubtle, width: 1),
+        ),
       ),
       child: SafeArea(
+        top: false,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -571,11 +583,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: Theme.of(context)
-                      .colorScheme
-                      .surfaceContainerHighest
-                      .withOpacity(0.7),
+                  color: HermioneColors.bgCard,
                   borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: HermioneColors.borderSubtle),
                 ),
                 child: Row(
                   children: [
@@ -597,7 +607,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                                     'spreadsheet'
                                 ? Icons.table_chart
                                 : Icons.insert_drive_file,
-                        color: Colors.tealAccent,
+                        color: HermioneColors.accentPrimary,
                         size: 28,
                       ),
                     const SizedBox(width: 10),
@@ -612,13 +622,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                             style: const TextStyle(
                               fontSize: 13,
                               fontWeight: FontWeight.w500,
+                              color: HermioneColors.textPrimary,
                             ),
                           ),
                           Text(
                             '${(_pendingAttachment!.bytes.length / 1024).toStringAsFixed(1)} KB',
-                            style: TextStyle(
+                            style: const TextStyle(
                               fontSize: 11,
-                              color: Colors.grey.shade400,
+                              color: HermioneColors.textSecondary,
                             ),
                           ),
                         ],
@@ -637,69 +648,41 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                 ),
               ),
             Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
-                // Microphone button — press-and-hold >= 500ms to activate
-                // Validates: Requirements 3.1
-                GestureDetector(
-                  onLongPressStart: (isLoading || voiceState.isProcessing ||
-                          voiceState.isPlaying)
-                      ? null
-                      : _onMicLongPressStart,
-                  onLongPressEnd: (isLoading || voiceState.isProcessing ||
-                          voiceState.isPlaying)
-                      ? null
-                      : _onMicLongPressEnd,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: isRecording
-                          ? Colors.red
-                          : Theme.of(context).colorScheme.primary,
-                      shape: BoxShape.circle,
-                      boxShadow: isRecording
-                          ? [
-                              BoxShadow(
-                                color: Colors.red.withOpacity(0.4),
-                                blurRadius: 8,
-                                spreadRadius: 2,
-                              ),
-                            ]
-                          : null,
-                    ),
-                    child: Icon(
-                      isRecording ? Icons.stop : Icons.mic,
-                      color: Colors.white,
-                      size: 20,
-                    ),
+                // File attachment button (PDF, spreadsheets, gallery, text)
+                IconButton(
+                  key: const Key('composer_attach_button'),
+                  onPressed:
+                      (isLoading || isRecording) ? null : _showAttachmentOptions,
+                  icon: const Icon(
+                    Icons.attach_file,
+                    size: 20,
+                    color: HermioneColors.textSecondary,
                   ),
+                  tooltip: 'Anexar arquivo',
+                  padding: const EdgeInsets.all(8),
+                  constraints:
+                      const BoxConstraints(minWidth: 40, minHeight: 40),
                 ),
-                const SizedBox(width: 2),
                 // Camera direct capture button
                 IconButton(
+                  key: const Key('composer_camera_button'),
                   onPressed: (isLoading || isRecording)
                       ? null
                       : () => _pickImage(ImageSource.camera),
-                  icon: const Icon(Icons.camera_alt_outlined, size: 22),
+                  icon: const Icon(
+                    Icons.camera_alt_outlined,
+                    size: 20,
+                    color: HermioneColors.textSecondary,
+                  ),
                   tooltip: 'Tirar foto',
-                  padding: const EdgeInsets.all(6),
+                  padding: const EdgeInsets.all(8),
                   constraints:
-                      const BoxConstraints(minWidth: 36, minHeight: 36),
+                      const BoxConstraints(minWidth: 40, minHeight: 40),
                 ),
-                // File attachment button (PDF, spreadsheets, gallery, text)
-                IconButton(
-                  onPressed:
-                      (isLoading || isRecording) ? null : _showAttachmentOptions,
-                  icon: const Icon(Icons.attach_file, size: 22),
-                  tooltip: 'Anexar arquivo',
-                  padding: const EdgeInsets.all(6),
-                  constraints:
-                      const BoxConstraints(minWidth: 36, minHeight: 36),
-                ),
-                const SizedBox(width: 2),
-                // Text input with 2000 char limit
+                const SizedBox(width: 6),
+                // Text input (RF-01: aligned cleanly without clipped overlapping icon)
                 Expanded(
                   child: TextField(
                     controller: _textController,
@@ -707,49 +690,135 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     maxLines: 4,
                     minLines: 1,
                     maxLength: 2000,
+                    style: const TextStyle(
+                      color: HermioneColors.textPrimary,
+                      fontSize: 15,
+                    ),
                     textCapitalization: TextCapitalization.sentences,
                     decoration: InputDecoration(
                       hintText: isRecording
                           ? 'Gravando áudio...'
                           : 'Digite uma mensagem...',
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(24),
-                        borderSide: BorderSide.none,
+                      hintStyle: const TextStyle(
+                        color: HermioneColors.textSecondary,
                       ),
+                      counterText: '',
                       filled: true,
-                      fillColor: Theme.of(context)
-                          .colorScheme
-                          .surfaceContainerHighest
-                          .withOpacity(0.5),
+                      fillColor: HermioneColors.bgCard,
                       contentPadding: const EdgeInsets.symmetric(
                         horizontal: 16,
-                        vertical: 10,
+                        vertical: 12,
                       ),
-                      counterText: '$_charCount/2000',
-                      counterStyle: TextStyle(
-                        color: isOverLimit
-                            ? Colors.red
-                            : Colors.grey.shade500,
-                        fontSize: 11,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: const BorderSide(
+                          color: HermioneColors.borderSubtle,
+                          width: 1,
+                        ),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: const BorderSide(
+                          color: HermioneColors.borderSubtle,
+                          width: 1,
+                        ),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(16),
+                        borderSide: const BorderSide(
+                          color: HermioneColors.accentPrimary,
+                          width: 1.5,
+                        ),
                       ),
                     ),
                     textInputAction: TextInputAction.send,
                     onSubmitted: (_) => _sendMessage(),
                   ),
                 ),
-                const SizedBox(width: 4),
+                const SizedBox(width: 6),
+                // Microphone button — press-and-hold >= 500ms, cleanly aligned (RF-01)
+                Tooltip(
+                  message: isRecording
+                      ? 'Solte para enviar áudio'
+                      : 'Segure para gravar áudio',
+                  child: GestureDetector(
+                    key: const Key('composer_mic_button'),
+                    onLongPressStart: (isLoading ||
+                            voiceState.isProcessing ||
+                            voiceState.isPlaying)
+                        ? null
+                        : _onMicLongPressStart,
+                    onLongPressEnd: (isLoading ||
+                            voiceState.isProcessing ||
+                            voiceState.isPlaying)
+                        ? null
+                        : _onMicLongPressEnd,
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: isRecording
+                            ? Colors.red.shade600
+                            : HermioneColors.bgCard,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isRecording
+                              ? Colors.redAccent
+                              : HermioneColors.borderSubtle,
+                          width: 1,
+                        ),
+                      ),
+                      child: Icon(
+                        isRecording ? Icons.stop : Icons.mic_none,
+                        color: isRecording
+                            ? Colors.white
+                            : HermioneColors.textSecondary,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
                 // Send button — disabled when message invalid
-                // Validates: Requirements 2.2
                 IconButton.filled(
+                  key: const Key('composer_send_button'),
                   onPressed:
                       (isLoading || isRecording || !_isMessageValid)
                           ? null
                           : _sendMessage,
-                  icon: const Icon(Icons.send),
+                  style: IconButton.styleFrom(
+                    backgroundColor: HermioneColors.accentPrimary,
+                    foregroundColor: const Color(0xFF0A1418),
+                    disabledBackgroundColor: HermioneColors.bgCard,
+                    disabledForegroundColor:
+                        HermioneColors.textSecondary.withOpacity(0.5),
+                    minimumSize: const Size(40, 40),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  icon: const Icon(Icons.send_rounded, size: 19),
                   tooltip: 'Enviar',
                 ),
               ],
             ),
+            if (_charCount > 1500)
+              Align(
+                alignment: Alignment.centerRight,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 4, right: 4),
+                  child: Text(
+                    '$_charCount/2000',
+                    style: TextStyle(
+                      color: isOverLimit
+                          ? Colors.redAccent
+                          : HermioneColors.textSecondary,
+                      fontSize: 11,
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -963,11 +1032,11 @@ class _MessageBubble extends StatelessWidget {
               padding: const EdgeInsets.only(right: 8),
               child: CircleAvatar(
                 radius: 14,
-                backgroundColor: Colors.grey.shade800,
+                backgroundColor: HermioneColors.bgCard,
                 child: const Icon(
                   Icons.assistant,
                   size: 16,
-                  color: Colors.tealAccent,
+                  color: HermioneColors.accentPrimary,
                 ),
               ),
             ),
@@ -981,8 +1050,14 @@ class _MessageBubble extends StatelessWidget {
                   const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
                 color: isUser
-                    ? Colors.tealAccent.withOpacity(0.15)
-                    : Colors.grey.shade800,
+                    ? HermioneColors.accentPrimary.withOpacity(0.14)
+                    : HermioneColors.bgCard,
+                border: Border.all(
+                  color: isUser
+                      ? HermioneColors.accentPrimary.withOpacity(0.35)
+                      : HermioneColors.borderSubtle,
+                  width: 1,
+                ),
                 borderRadius: BorderRadius.only(
                   topLeft: const Radius.circular(16),
                   topRight: const Radius.circular(16),
@@ -1049,9 +1124,10 @@ class _MessageBubble extends StatelessWidget {
                     ),
                   Text(
                     message.content,
-                    style: TextStyle(
-                      color: isUser ? Colors.tealAccent : Colors.white70,
+                    style: const TextStyle(
+                      color: HermioneColors.textPrimary,
                       fontSize: 15,
+                      height: 1.45,
                     ),
                   ),
                   if (!isUser && message.pendingApprovals.isNotEmpty) ...[
@@ -1072,8 +1148,8 @@ class _MessageBubble extends StatelessWidget {
                     _formatTimestamp(message.timestamp),
                     style: TextStyle(
                       color: isUser
-                          ? Colors.tealAccent.withOpacity(0.6)
-                          : Colors.white38,
+                          ? HermioneColors.accentPrimary.withOpacity(0.75)
+                          : HermioneColors.textSecondary,
                       fontSize: 11,
                     ),
                   ),
