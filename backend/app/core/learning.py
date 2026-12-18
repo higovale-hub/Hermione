@@ -9,7 +9,7 @@ from langchain_core.messages import SystemMessage, HumanMessage
 from sqlalchemy import select, desc
 
 from app.config import settings
-from app.core.llm_provider import get_learning_llm
+from app.core.llm_provider import extract_llm_text, get_learning_llm
 from app.models.database import async_session
 from app.models.learned_fact import LearnedFact
 
@@ -87,7 +87,7 @@ async def extract_facts_from_conversation(
             HumanMessage(content=prompt_text),
         ]
         response = await llm.ainvoke(messages)
-        content = response.content.strip()
+        content = extract_llm_text(response).strip()
 
         # Parse JSON array from response
         start = content.find("[")

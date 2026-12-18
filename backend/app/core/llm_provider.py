@@ -4,7 +4,7 @@ Supported providers:
 - Ollama (local LLaMA / hermione:latest)
 - Anthropic (Claude 3.5 Sonnet / Haiku)
 - Google Gemini (Gemini 2.0 Flash)
-- OpenAI (GPT-4o-mini)
+- OpenAI GPT-6 Family (task-routed: GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna)
 - Mock mode (automatic fallback when no real provider is configured)
 
 Features:
@@ -40,15 +40,17 @@ class LLMProvider(str, Enum):
 
 class LLMRole(str, Enum):
     """Roles for different LLM tasks (allows task-based provider/model routing)."""
-    INTENT = "intent"              # Intent classification (fast, small model)
-    CONVERSATION = "conversation"  # Main conversation (expressive personality)
-    LEARNING = "learning"          # Fact extraction (structured output)
-    MODE_DETECTION = "mode"        # Personality mode detection (fast)
-    ALEXA = "alexa"                # Alexa voice fast-path (concise, expressive)
-    DEV_TASK = "dev_task"          # Kiro spec generation (structured, long output)
-    SEARCH = "search"              # Web search synthesis (factual, grounded)
-    AUTOMATION = "automation"      # Natural-language routine extraction (JSON)
-    AGENT = "agent"                # ReAct agent loop with native tool calling
+    INTENT = "intent"              # Intent classification (fast, small model → GPT-6 Luna)
+    CONVERSATION = "conversation"  # Main daily conversation (expressive personality → GPT-6.2 Sol)
+    LEARNING = "learning"          # Fact extraction & memory structuring (→ GPT-6.1 Terra)
+    MODE_DETECTION = "mode"        # Personality mode detection (fast → GPT-6 Luna)
+    ALEXA = "alexa"                # Alexa voice fast-path (concise, low-latency → GPT-6 Luna)
+    DEV_TASK = "dev_task"          # Architecture, coding & Kiro spec generation (→ GPT-6.3 Astra)
+    SEARCH = "search"              # Web search synthesis (factual, grounded → GPT-6.2 Sol)
+    AUTOMATION = "automation"      # Natural-language routine extraction (JSON → GPT-6 Luna)
+    AGENT = "agent"                # ReAct agent loop with native tool calling (→ GPT-6.2 Sol)
+    VISION = "vision"              # Multimodal photos, PDFs, spreadsheets & docs (→ GPT-6.1 Terra)
+    DEEP_ANALYSIS = "deep_analysis"  # Complex coding, clinical nutrition & deep reasoning (→ GPT-6.3 Astra)
 
 
 # Default model mapping per role for Ollama
@@ -62,6 +64,49 @@ OLLAMA_MODEL_MAP = {
     LLMRole.SEARCH: "llama3.1:8b",
     LLMRole.AUTOMATION: "llama3.1:8b",
     LLMRole.AGENT: "llama3.1:8b",
+    LLMRole.VISION: "llama3.1:8b",
+    LLMRole.DEEP_ANALYSIS: "llama3.1:8b",
+}
+
+# OpenAI GPT-6 tier assignment per LLMRole:
+# - astra (gpt-6.3-astra): Flagship deep reasoning, complex coding, architecture, clinical science
+# - sol   (gpt-6.2-sol):   Primary everyday conversation, ReAct agent tools, live search synthesis
+# - terra (gpt-6.1-terra): Multimodal vision (photos/docs/spreadsheets) and fact/memory extraction
+# - luna  (gpt-6-luna):    Ultra-fast classification, mode detection, IoT automation JSON, Alexa voice
+OPENAI_TIER_MAP: dict[LLMRole, str] = {
+    LLMRole.DEV_TASK: "astra",
+    LLMRole.DEEP_ANALYSIS: "astra",
+    LLMRole.CONVERSATION: "sol",
+    LLMRole.AGENT: "sol",
+    LLMRole.SEARCH: "sol",
+    LLMRole.VISION: "terra",
+    LLMRole.LEARNING: "terra",
+    LLMRole.INTENT: "luna",
+    LLMRole.MODE_DETECTION: "luna",
+    LLMRole.AUTOMATION: "luna",
+    LLMRole.ALEXA: "luna",
+}
+
+OPENAI_TIER_DEFAULTS: dict[str, str] = {
+    "astra": "gpt-6.3-astra",
+    "sol": "gpt-6.2-sol",
+    "terra": "gpt-6.1-terra",
+    "luna": "gpt-6-luna",
+}
+
+# Reasoning effort per role for GPT-6 / Responses API models
+OPENAI_REASONING_EFFORT_MAP: dict[LLMRole, str] = {
+    LLMRole.DEV_TASK: "medium",
+    LLMRole.DEEP_ANALYSIS: "medium",
+    LLMRole.CONVERSATION: "low",
+    LLMRole.AGENT: "low",
+    LLMRole.SEARCH: "low",
+    LLMRole.VISION: "low",
+    LLMRole.LEARNING: "low",
+    LLMRole.INTENT: "low",
+    LLMRole.MODE_DETECTION: "low",
+    LLMRole.AUTOMATION: "low",
+    LLMRole.ALEXA: "low",
 }
 
 # Default task-based provider preference order (used in 'auto' routing mode)
@@ -69,6 +114,12 @@ DEFAULT_ROLE_ROUTING: dict[LLMRole, list[LLMProvider]] = {
     LLMRole.DEV_TASK: [
         LLMProvider.ANTHROPIC,
         LLMProvider.OPENAI,
+        LLMProvider.GEMINI,
+        LLMProvider.OLLAMA,
+    ],
+    LLMRole.DEEP_ANALYSIS: [
+        LLMProvider.OPENAI,
+        LLMProvider.ANTHROPIC,
         LLMProvider.GEMINI,
         LLMProvider.OLLAMA,
     ],
@@ -83,6 +134,12 @@ DEFAULT_ROLE_ROUTING: dict[LLMRole, list[LLMProvider]] = {
         LLMProvider.ANTHROPIC,
         LLMProvider.GEMINI,
         LLMProvider.OPENAI,
+    ],
+    LLMRole.VISION: [
+        LLMProvider.OPENAI,
+        LLMProvider.GEMINI,
+        LLMProvider.ANTHROPIC,
+        LLMProvider.OLLAMA,
     ],
     LLMRole.INTENT: [
         LLMProvider.OLLAMA,
@@ -122,7 +179,7 @@ DEFAULT_ROLE_ROUTING: dict[LLMRole, list[LLMProvider]] = {
     ],
 }
 
-# Fast roles that benefit from smaller/faster cloud models (e.g., Claude Haiku)
+# Fast roles that benefit from smaller/faster cloud models (e.g., Claude Haiku, GPT-6 Luna)
 _FAST_ROLES = {
     LLMRole.INTENT,
     LLMRole.MODE_DETECTION,
@@ -130,7 +187,7 @@ _FAST_ROLES = {
     LLMRole.AUTOMATION,
 }
 
-# Default temperature per role
+# Default temperature per role (used by models that support custom temperature)
 TEMPERATURE_MAP = {
     LLMRole.INTENT: 0.0,
     LLMRole.CONVERSATION: 0.7,
@@ -141,20 +198,123 @@ TEMPERATURE_MAP = {
     LLMRole.SEARCH: 0.3,
     LLMRole.AUTOMATION: 0.0,
     LLMRole.AGENT: 0.4,
+    LLMRole.VISION: 0.4,
+    LLMRole.DEEP_ANALYSIS: 0.3,
 }
 
 # Default max_tokens per role
 MAX_TOKENS_MAP = {
     LLMRole.INTENT: 20,
-    LLMRole.CONVERSATION: 1500,
-    LLMRole.LEARNING: 500,
+    LLMRole.CONVERSATION: 1800,
+    LLMRole.LEARNING: 600,
     LLMRole.MODE_DETECTION: 10,
-    LLMRole.ALEXA: 250,
-    LLMRole.DEV_TASK: 4000,
-    LLMRole.SEARCH: 1500,
-    LLMRole.AUTOMATION: 500,
-    LLMRole.AGENT: 1600,
+    LLMRole.ALEXA: 350,
+    LLMRole.DEV_TASK: 4096,
+    LLMRole.SEARCH: 1800,
+    LLMRole.AUTOMATION: 600,
+    LLMRole.AGENT: 2000,
+    LLMRole.VISION: 1600,
+    LLMRole.DEEP_ANALYSIS: 3200,
 }
+
+_DEEP_ANALYSIS_KEYWORDS = (
+    "arquitetura",
+    "refatore",
+    "refatorar",
+    "otimize o código",
+    "otimizar código",
+    "debug",
+    "depurar",
+    "algoritmo",
+    "complexidade",
+    "plano alimentar completo",
+    "cardápio semanal",
+    "prescrição nutricional",
+    "análise clínica",
+    "analise clinica",
+    "protocolo clínico",
+    "estudo científico",
+    "revisão sistemática",
+    "compare detalhadamente",
+    "análise profunda",
+    "analise profunda",
+    "plano estratégico",
+    "plano estrategico",
+    "migração de banco",
+    "escreva o código",
+    "implemente",
+)
+
+
+def is_gpt6_or_reasoning_model(model_name: str | None) -> bool:
+    """Return True for OpenAI reasoning/GPT-6/GPT-5/o-series models requiring Responses API."""
+    lower = (model_name or "").strip().lower()
+    return lower.startswith(("gpt-6", "gpt-5", "o1", "o3", "o4"))
+
+
+def resolve_openai_model(role: LLMRole) -> str:
+    """Resolve the best OpenAI model for `role` (GPT-6.3 Astra / 6.2 Sol / 6.1 Terra / 6 Luna).
+
+    Precedence:
+    1. Explicit per-role override (`OPENAI_MODEL_<ROLE>`)
+    2. Configured tier model (`OPENAI_MODEL_ASTRA|SOL|TERRA|LUNA`)
+    3. Fallback `settings.openai_model` or `OPENAI_TIER_DEFAULTS[tier]`
+    """
+    role_override = (getattr(settings, f"openai_model_{role.value}", "") or "").strip()
+    if role_override:
+        return role_override
+
+    tier = OPENAI_TIER_MAP.get(role, "sol")
+    tier_model = (getattr(settings, f"openai_model_{tier}", "") or "").strip()
+    if tier_model:
+        return tier_model
+
+    return (
+        getattr(settings, "openai_model", "")
+        or OPENAI_TIER_DEFAULTS.get(tier, "gpt-6.2-sol")
+    )
+
+
+def get_openai_model_routing_table() -> dict[str, str]:
+    """Return the active OpenAI model selected for every LLMRole."""
+    return {role.value: resolve_openai_model(role) for role in LLMRole}
+
+
+def select_conversation_role(user_text: str, mode: str = "nerd") -> LLMRole:
+    """Choose between GPT-6.2 Sol (`CONVERSATION`) and GPT-6.3 Astra (`DEEP_ANALYSIS`).
+
+    Escalates to `DEEP_ANALYSIS` (GPT-6.3 Astra) when the prompt involves heavy coding,
+    architecture, deep scientific/clinical analysis, or long multi-part specifications.
+    """
+    text = (user_text or "").strip()
+    lower = text.lower()
+    if any(kw in lower for kw in _DEEP_ANALYSIS_KEYWORDS):
+        return LLMRole.DEEP_ANALYSIS
+    if "```" in text or (mode == "scientist" and len(text) >= 450):
+        return LLMRole.DEEP_ANALYSIS
+    return LLMRole.CONVERSATION
+
+
+def extract_llm_text(message_or_content: Any) -> str:
+    """Extract plain text from any LangChain AIMessage, chunk, str, or Responses API block list."""
+    content = getattr(message_or_content, "content", message_or_content)
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts: list[str] = []
+        for item in content:
+            if isinstance(item, str):
+                parts.append(item)
+            elif isinstance(item, dict):
+                item_type = item.get("type")
+                if item_type in ("text", "output_text") and item.get("text"):
+                    parts.append(str(item["text"]))
+                elif item_type is None and "text" in item and item["text"]:
+                    parts.append(str(item["text"]))
+        return "".join(parts)
+    return str(content)
 
 _PLACEHOLDER_KEYS = {"", "sk-placeholder", "change-me", "your-api-key", "placeholder"}
 
@@ -305,11 +465,25 @@ def _create_openai_llm(
     temperature: float | None = None,
     max_tokens: int | None = None,
 ) -> ChatOpenAI:
-    """Create a ChatOpenAI instance for the given role."""
-    model = getattr(settings, "openai_model", "gpt-4o-mini") or "gpt-4o-mini"
-    temp = TEMPERATURE_MAP[role] if temperature is None else temperature
+    """Create a task-routed ChatOpenAI instance (GPT-6.3 Astra / 6.2 Sol / 6.1 Terra / 6 Luna)."""
+    model = resolve_openai_model(role)
     tokens = MAX_TOKENS_MAP[role] if max_tokens is None else max_tokens
 
+    if is_gpt6_or_reasoning_model(model):
+        # OpenAI GPT-6 models require the Responses API for native tool calling,
+        # do not accept custom temperature values (default=1 only), and count internal
+        # reasoning tokens inside max_output_tokens (so tiny limits like 10–30 must be raised).
+        effective_tokens = max(tokens, 320)
+        effort = OPENAI_REASONING_EFFORT_MAP.get(role, "low")
+        return ChatOpenAI(
+            model=model,
+            api_key=settings.openai_api_key,
+            max_tokens=effective_tokens,
+            use_responses_api=True,
+            reasoning={"effort": effort},
+        )
+
+    temp = TEMPERATURE_MAP[role] if temperature is None else temperature
     return ChatOpenAI(
         model=model,
         temperature=temp,
@@ -554,6 +728,9 @@ async def invoke_with_fallback(
             )
         try:
             llm_metrics["calls"][provider.value] += 1
+            model_name = getattr(llm, "model_name", None) or getattr(llm, "model", None)
+            if model_name:
+                llm_metrics["calls"][f"{provider.value}:{model_name}"] += 1
             response = await llm.ainvoke(messages)
             return response, provider
         except Exception as e:
@@ -598,6 +775,9 @@ async def invoke_with_tools_fallback(
             )
         try:
             llm_metrics["calls"][provider.value] += 1
+            model_name = getattr(llm, "model_name", None) or getattr(llm, "model", None)
+            if model_name:
+                llm_metrics["calls"][f"{provider.value}:{model_name}"] += 1
             if tools and hasattr(llm, "bind_tools"):
                 bound = llm.bind_tools(tools)
                 response = await bound.ainvoke(messages)
@@ -645,14 +825,11 @@ async def stream_with_fallback(
         yielded_any = False
         try:
             llm_metrics["calls"][provider.value] += 1
+            model_name = getattr(llm, "model_name", None) or getattr(llm, "model", None)
+            if model_name:
+                llm_metrics["calls"][f"{provider.value}:{model_name}"] += 1
             async for chunk in llm.astream(messages):
-                text = getattr(chunk, "content", "")
-                if isinstance(text, list):
-                    # Anthropic/Gemini may return structured content blocks
-                    text = "".join(
-                        part.get("text", "") if isinstance(part, dict) else str(part)
-                        for part in text
-                    )
+                text = extract_llm_text(chunk)
                 if text:
                     yielded_any = True
                     yield text, provider
@@ -723,3 +900,13 @@ def get_search_llm() -> Optional[BaseChatModel]:
 def get_automation_llm() -> Optional[BaseChatModel]:
     """Get LLM for natural-language automation extraction."""
     return get_llm(LLMRole.AUTOMATION)
+
+
+def get_vision_llm() -> Optional[BaseChatModel]:
+    """Get LLM for multimodal images, PDFs, and spreadsheets (GPT-6.1 Terra)."""
+    return get_llm(LLMRole.VISION)
+
+
+def get_deep_analysis_llm() -> Optional[BaseChatModel]:
+    """Get flagship LLM for complex coding, architecture & deep science (GPT-6.3 Astra)."""
+    return get_llm(LLMRole.DEEP_ANALYSIS)

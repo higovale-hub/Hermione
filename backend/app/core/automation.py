@@ -9,7 +9,7 @@ from typing import Any
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from app.core.llm_provider import LLMRole, invoke_with_fallback, is_mock_mode
+from app.core.llm_provider import LLMRole, extract_llm_text, invoke_with_fallback, is_mock_mode
 
 logger = logging.getLogger(__name__)
 
@@ -259,7 +259,7 @@ async def handle_automation_node(state: dict[str, Any]) -> dict[str, Any]:
                 ],
             )
             state["context"]["llm_provider"] = provider.value
-            spec = _parse_automation_json(response.content)
+            spec = _parse_automation_json(extract_llm_text(response))
         except Exception as e:
             logger.warning("LLM automation extraction failed, trying regex fallback: %s", e)
 

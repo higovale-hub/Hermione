@@ -34,9 +34,25 @@ class Settings(BaseSettings):
     llm_fallback_order: str = "ollama,anthropic,gemini,openai"
     llm_routing_enabled: bool = True
 
-    # OpenAI
+    # OpenAI (GPT-6 family task-based routing)
     openai_api_key: str = ""
-    openai_model: str = "gpt-4o-mini"
+    openai_model: str = "gpt-6.2-sol"
+    openai_model_astra: str = "gpt-6.3-astra"
+    openai_model_sol: str = "gpt-6.2-sol"
+    openai_model_terra: str = "gpt-6.1-terra"
+    openai_model_luna: str = "gpt-6-luna"
+    # Optional per-role OpenAI model overrides
+    openai_model_intent: str = ""
+    openai_model_conversation: str = ""
+    openai_model_learning: str = ""
+    openai_model_mode: str = ""
+    openai_model_alexa: str = ""
+    openai_model_dev_task: str = ""
+    openai_model_search: str = ""
+    openai_model_automation: str = ""
+    openai_model_agent: str = ""
+    openai_model_vision: str = ""
+    openai_model_deep_analysis: str = ""
 
     # Anthropic (Claude)
     anthropic_api_key: str = ""
@@ -56,6 +72,9 @@ class Settings(BaseSettings):
     llm_provider_dev_task: str = ""
     llm_provider_search: str = ""
     llm_provider_automation: str = ""
+    llm_provider_agent: str = ""
+    llm_provider_vision: str = ""
+    llm_provider_deep_analysis: str = ""
 
     # Web Search (optional Tavily API key; falls back to DuckDuckGo + Wikipedia)
     tavily_api_key: str = ""

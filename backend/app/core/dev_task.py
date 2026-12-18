@@ -14,7 +14,7 @@ from pathlib import Path
 from langchain_core.messages import SystemMessage, HumanMessage
 
 from app.config import settings
-from app.core.llm_provider import get_dev_task_llm, is_mock_mode
+from app.core.llm_provider import extract_llm_text, get_dev_task_llm, is_mock_mode
 
 logger = logging.getLogger(__name__)
 
@@ -239,7 +239,7 @@ async def generate_feature_name(user_message: str) -> str:
                     HumanMessage(content=user_message),
                 ]
                 response = await llm.ainvoke(messages)
-                raw_name = response.content.strip()
+                raw_name = extract_llm_text(response).strip()
 
         # Always sanitize the result regardless of mode
         sanitized = sanitize_feature_name(raw_name)
@@ -539,7 +539,7 @@ async def _call_llm_for_spec(
         llm.ainvoke(messages),
         timeout=_LLM_TIMEOUT_SECONDS,
     )
-    return response.content.strip()
+    return extract_llm_text(response).strip()
 
 
 def _extract_requirement_titles(requirements_content: str) -> list[str]:

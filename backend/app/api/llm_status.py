@@ -13,6 +13,7 @@ from app.core.llm_provider import (
     get_active_provider,
     get_configured_providers,
     get_llm_metrics,
+    get_openai_model_routing_table,
     get_routing_table,
     list_ollama_models,
     pull_ollama_model,
@@ -66,6 +67,13 @@ async def llm_status(current_user: User = Depends(get_current_user)):
             "openai": {
                 "configured": LLMProvider.OPENAI.value in configured,
                 "model": settings.openai_model,
+                "tiers": {
+                    "astra": settings.openai_model_astra,
+                    "sol": settings.openai_model_sol,
+                    "terra": settings.openai_model_terra,
+                    "luna": settings.openai_model_luna,
+                },
+                "models_by_role": get_openai_model_routing_table(),
             },
         },
         # Backward-compatible flat fields

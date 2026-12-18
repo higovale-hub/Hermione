@@ -14,11 +14,14 @@ from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.core.llm_provider import (
+    extract_llm_text,
+    get_deep_analysis_llm,
     get_llm,
     get_intent_llm,
     get_conversation_llm,
     get_mode_detection_llm,
     is_mock_mode,
+    select_conversation_role,
     stream_with_fallback,
     LLMRole,
 )
@@ -236,7 +239,7 @@ async def classify_intent_node(state: AgentState) -> AgentState:
             HumanMessage(content=user_text),
         ]
         response = await llm.ainvoke(llm_messages)
-        intent = _extract_intent(response.content)
+        intent = _extract_intent(extract_llm_text(response))
     except Exception:
         # On any LLM error, default to conversation
         intent = "conversation"
@@ -265,7 +268,7 @@ async def _detect_personality_mode(user_text: str) -> str:
             SystemMessage(content=MODE_SELECTOR_PROMPT),
             HumanMessage(content=user_text),
         ])
-        mode = response.content.strip().lower().replace(".", "")
+        mode = extract_llm_text(response).strip().lower().replace(".", "")
         if mode in ("nerd", "scientist", "mixed"):
             return mode
     except Exception as e:
@@ -418,9 +421,18 @@ async def handle_conversation_node(state: AgentState) -> AgentState:
     llm_messages.append(HumanMessage(content=user_text))
 
     try:
-        llm = _get_conversation_llm()
+        conv_role = select_conversation_role(user_text, mode=mode)
+        if conv_role == LLMRole.DEEP_ANALYSIS:
+            llm = get_deep_analysis_llm() or _get_conversation_llm()
+        else:
+            llm = _get_conversation_llm()
         if llm is None:
             raise RuntimeError("No conversation LLM configured")
+
+        active_model_name = getattr(llm, "model_name", None) or getattr(llm, "model", None)
+        if active_model_name:
+            state["context"] = state.get("context", {})
+            state["context"]["llm_model"] = str(active_model_name)
 
         if supports_tool_calling(llm) and default_tool_registry.list_tools():
             tool_ctx = ToolContext(
@@ -453,7 +465,7 @@ async def handle_conversation_node(state: AgentState) -> AgentState:
                 )
 
         response = await llm.ainvoke(llm_messages)
-        state["response"] = response.content
+        state["response"] = extract_llm_text(response)
     except Exception:
         # On any LLM error, return a generic apologetic message in Portuguese
         state["response"] = (
@@ -633,7 +645,7 @@ async def handle_iot_command_node(state: AgentState) -> AgentState:
             HumanMessage(content=user_text),
         ]
         response = await llm.ainvoke(llm_messages)
-        command = _parse_iot_command(response.content)
+        command = _parse_iot_command(extract_llm_text(response))
     except Exception:
         # On any LLM error, return extraction error
         state["response"] = IOT_ERROR_EXTRACTION
@@ -1173,7 +1185,7 @@ async def process_message_stream(
         mode = await _detect_personality_mode(message)
         state["personality_mode"] = mode
         llm_messages = await _build_conversation_prompt_messages(state, message, mode)
-        role = LLMRole.CONVERSATION
+        role = select_conversation_role(message, mode=mode)
 
         yield {
             "type": "start",
@@ -1185,7 +1197,11 @@ async def process_message_stream(
     # Use ReAct tool-calling loop with real-time tool_call/tool_result WS events
     # for conversational turns whenever tools are registered and supported by the LLM.
     if intent == "conversation" and default_tool_registry.list_tools():
-        conv_llm = _get_conversation_llm()
+        conv_llm = (
+            get_deep_analysis_llm() or _get_conversation_llm()
+            if role == LLMRole.DEEP_ANALYSIS
+            else _get_conversation_llm()
+        )
         if supports_tool_calling(conv_llm):
             event_queue: asyncio.Queue[dict[str, Any] | None] = asyncio.Queue()
 

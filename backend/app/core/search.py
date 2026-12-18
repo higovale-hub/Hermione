@@ -17,7 +17,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from pydantic import BaseModel
 
 from app.config import settings
-from app.core.llm_provider import LLMRole, invoke_with_fallback, is_mock_mode
+from app.core.llm_provider import LLMRole, extract_llm_text, invoke_with_fallback, is_mock_mode
 from app.core.personality import build_default_prompt_with_mode
 
 logger = logging.getLogger(__name__)
@@ -609,7 +609,7 @@ async def handle_search_node(state: dict[str, Any]) -> dict[str, Any]:
     try:
         response, provider = await invoke_with_fallback(LLMRole.SEARCH, llm_messages)
         state["context"]["llm_provider"] = provider.value
-        state["response"] = response.content
+        state["response"] = extract_llm_text(response)
     except Exception as e:
         logger.warning("Search synthesis LLM failed, returning formatted search summary: %s", e)
         state["response"] = _format_offline_search_summary(user_text, results)

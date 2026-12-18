@@ -13,7 +13,7 @@ from typing import Any
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
 from pydantic import BaseModel
 
-from app.core.llm_provider import LLMRole, invoke_with_fallback, is_mock_mode
+from app.core.llm_provider import LLMRole, extract_llm_text, invoke_with_fallback, is_mock_mode
 from app.core.nutrition_kb import retrieve_nutrition_context
 from app.core.personality import build_default_prompt_with_mode
 
@@ -384,12 +384,12 @@ async def process_message_with_attachment(
 
         try:
             response, provider = await invoke_with_fallback(
-                LLMRole.CONVERSATION,
+                LLMRole.VISION,
                 llm_messages,
-                max_tokens=1200,
+                max_tokens=1600,
             )
             context["llm_provider"] = provider.value
-            reply = response.content if isinstance(response.content, str) else str(response.content)
+            reply = extract_llm_text(response).strip()
         except Exception as e:
             logger.warning("Multimodal/attachment LLM failed: %s", e)
             if attachment.kind == "image":
