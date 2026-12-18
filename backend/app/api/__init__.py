@@ -13,6 +13,7 @@ from app.api.nutrition import router as nutrition_router
 from app.api.persons import router as persons_router
 from app.api.productivity import notes_router, reminders_router, tasks_router
 from app.api.routines import router as routines_router
+from app.api.telegram import router as telegram_router
 from app.api.voice import router as voice_router
 
 router = APIRouter()
@@ -22,6 +23,7 @@ router.include_router(auth_router, prefix="/auth", tags=["auth"])
 router.include_router(conversation_router, prefix="/conversation", tags=["conversation"])
 router.include_router(devices_router, prefix="/devices", tags=["devices"])
 router.include_router(integrations_router, prefix="/integrations", tags=["integrations"])
+router.include_router(telegram_router, prefix="/integrations/telegram", tags=["telegram"])
 router.include_router(llm_router)
 router.include_router(notifications_router, prefix="/notifications", tags=["notifications"])
 router.include_router(nutrition_router, prefix="/nutrition", tags=["nutrition"])
