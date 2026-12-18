@@ -16,6 +16,8 @@ class ChatMessage {
     this.attachmentName,
     this.attachmentType,
     this.attachmentBytes,
+    this.pendingApprovals = const [],
+    this.toolCalls = const [],
   });
 
   /// The text content of the message.
@@ -49,6 +51,12 @@ class ChatMessage {
   /// Optional in-memory bytes for displaying image thumbnails locally.
   final Uint8List? attachmentBytes;
 
+  /// External actions paused for explicit user confirmation (Human-in-the-Loop).
+  final List<Map<String, dynamic>> pendingApprovals;
+
+  /// Tool calls executed while generating this assistant message.
+  final List<Map<String, dynamic>> toolCalls;
+
   /// Creates a ChatMessage from a JSON map (e.g., from WebSocket or API response).
   factory ChatMessage.fromJson(Map<String, dynamic> json) {
     return ChatMessage(
@@ -63,6 +71,8 @@ class ChatMessage {
       status: _parseMessageStatus(json['status'] as String?),
       attachmentName: json['attachment_name'] as String?,
       attachmentType: json['attachment_type'] as String?,
+      pendingApprovals: _parseMapList(json['pending_approvals']),
+      toolCalls: _parseMapList(json['tool_calls']),
     );
   }
 
@@ -94,6 +104,8 @@ class ChatMessage {
       timestamp: DateTime.now(),
       personalityMode: data['personality_mode'] as String?,
       status: MessageStatus.sent,
+      pendingApprovals: _parseMapList(data['pending_approvals']),
+      toolCalls: _parseMapList(data['tool_calls']),
     );
   }
 
@@ -107,6 +119,8 @@ class ChatMessage {
       if (personalityMode != null) 'personality_mode': personalityMode,
       if (attachmentName != null) 'attachment_name': attachmentName,
       if (attachmentType != null) 'attachment_type': attachmentType,
+      if (pendingApprovals.isNotEmpty) 'pending_approvals': pendingApprovals,
+      if (toolCalls.isNotEmpty) 'tool_calls': toolCalls,
       'status': status.name,
     };
   }
@@ -123,6 +137,8 @@ class ChatMessage {
     String? attachmentName,
     String? attachmentType,
     Uint8List? attachmentBytes,
+    List<Map<String, dynamic>>? pendingApprovals,
+    List<Map<String, dynamic>>? toolCalls,
   }) {
     return ChatMessage(
       content: content ?? this.content,
@@ -135,7 +151,17 @@ class ChatMessage {
       attachmentName: attachmentName ?? this.attachmentName,
       attachmentType: attachmentType ?? this.attachmentType,
       attachmentBytes: attachmentBytes ?? this.attachmentBytes,
+      pendingApprovals: pendingApprovals ?? this.pendingApprovals,
+      toolCalls: toolCalls ?? this.toolCalls,
     );
+  }
+
+  static List<Map<String, dynamic>> _parseMapList(dynamic raw) {
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
   }
 
   static MessageStatus _parseMessageStatus(String? value) {

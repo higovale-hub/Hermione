@@ -359,4 +359,5 @@ class TestAgentResponse:
             "intent": "iot_command",
             "personality_mode": None,
             "tool_calls": [],
+            "pending_approvals": [],
         }

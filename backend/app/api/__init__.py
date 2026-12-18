@@ -2,6 +2,7 @@
 
 from fastapi import APIRouter
 
+from app.api.actions import router as actions_router
 from app.api.alexa import router as alexa_router
 from app.api.auth import router as auth_router
 from app.api.conversation import router as conversation_router
@@ -19,6 +20,7 @@ from app.api.voice import router as voice_router
 
 router = APIRouter()
 
+router.include_router(actions_router, prefix="/actions", tags=["actions"])
 router.include_router(alexa_router, prefix="/alexa", tags=["alexa"])
 router.include_router(auth_router, prefix="/auth", tags=["auth"])
 router.include_router(conversation_router, prefix="/conversation", tags=["conversation"])

@@ -39,6 +39,7 @@ class MessageResponse(BaseModel):
     intent: str | None = None
     personality_mode: str | None = None
     tool_calls: list[dict] = Field(default_factory=list)
+    pending_approvals: list[dict] = Field(default_factory=list)
 
 
 class AttachmentMessageResponse(MessageResponse):
@@ -132,6 +133,7 @@ async def send_message(
         intent=agent_response.intent,
         personality_mode=agent_response.personality_mode,
         tool_calls=agent_response.tool_calls,
+        pending_approvals=agent_response.pending_approvals,
     )
 
 
@@ -367,6 +369,7 @@ async def websocket_conversation(websocket: WebSocket):
                 "intent": agent_response.intent,
                 "personality_mode": agent_response.personality_mode,
                 "tool_calls": agent_response.tool_calls,
+                "pending_approvals": agent_response.pending_approvals,
             }
             await websocket.send_text(json.dumps(response_payload, ensure_ascii=False))
 

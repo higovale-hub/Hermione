@@ -475,7 +475,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                     itemCount: chatState.messages.length,
                     itemBuilder: (context, index) {
                       return _MessageBubble(
-                          message: chatState.messages[index]);
+                        message: chatState.messages[index],
+                        resolvingApprovalIds: chatState.resolvingApprovalIds,
+                        onApprovalDecision: (approvalId, approve) {
+                          ref
+                              .read(chatProvider.notifier)
+                              .decideApproval(approvalId, approve: approve);
+                        },
+                      );
                     },
                   ),
           ),
@@ -919,9 +926,15 @@ class _PlaybackIndicator extends StatelessWidget {
 /// Assistant messages: left-aligned with grey background.
 /// Validates: Requirements 9.2
 class _MessageBubble extends StatelessWidget {
-  const _MessageBubble({required this.message});
+  const _MessageBubble({
+    required this.message,
+    this.resolvingApprovalIds = const {},
+    this.onApprovalDecision,
+  });
 
   final ChatMessage message;
+  final Set<String> resolvingApprovalIds;
+  final void Function(String approvalId, bool approve)? onApprovalDecision;
 
   @override
   Widget build(BuildContext context) {
@@ -1026,6 +1039,19 @@ class _MessageBubble extends StatelessWidget {
                       fontSize: 15,
                     ),
                   ),
+                  if (!isUser && message.pendingApprovals.isNotEmpty) ...[
+                    const SizedBox(height: 10),
+                    for (final approval in message.pendingApprovals)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: ApprovalActionCard(
+                          approval: approval,
+                          isResolving: resolvingApprovalIds
+                              .contains(approval['id']?.toString() ?? ''),
+                          onDecision: onApprovalDecision,
+                        ),
+                      ),
+                  ],
                   const SizedBox(height: 4),
                   Text(
                     _formatTimestamp(message.timestamp),
@@ -1198,6 +1224,173 @@ class _PulsingDotState extends State<_PulsingDot>
           color: widget.color,
           shape: BoxShape.circle,
         ),
+      ),
+    );
+  }
+}
+
+/// Interactive Human-in-the-Loop confirmation card rendered inside assistant messages
+/// whenever Hermione pauses an external action (e.g. sending e-mail, cancelling event).
+class ApprovalActionCard extends StatelessWidget {
+  const ApprovalActionCard({
+    super.key,
+    required this.approval,
+    this.isResolving = false,
+    this.onDecision,
+  });
+
+  final Map<String, dynamic> approval;
+  final bool isResolving;
+  final void Function(String approvalId, bool approve)? onDecision;
+
+  @override
+  Widget build(BuildContext context) {
+    final approvalId = approval['id']?.toString() ?? '';
+    final displayName =
+        approval['display_name']?.toString() ?? approval['tool_name']?.toString() ?? 'Ação externa';
+    final summary = approval['summary']?.toString() ?? '';
+    final status = approval['status']?.toString() ?? 'pending';
+    final isPending = status == 'pending';
+
+    final Color borderColor;
+    final Color bgColor;
+    if (status == 'executed') {
+      borderColor = Colors.greenAccent.shade400;
+      bgColor = Colors.green.shade900.withOpacity(0.28);
+    } else if (status == 'rejected') {
+      borderColor = Colors.grey.shade500;
+      bgColor = Colors.grey.shade900.withOpacity(0.45);
+    } else if (status == 'failed') {
+      borderColor = Colors.orangeAccent;
+      bgColor = Colors.orange.shade900.withOpacity(0.28);
+    } else {
+      borderColor = Colors.amber.shade400;
+      bgColor = Colors.amber.shade900.withOpacity(0.22);
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: borderColor.withOpacity(0.75), width: 1.2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                isPending
+                    ? Icons.shield_outlined
+                    : status == 'executed'
+                        ? Icons.check_circle_outline
+                        : status == 'rejected'
+                            ? Icons.cancel_outlined
+                            : Icons.warning_amber_rounded,
+                size: 18,
+                color: borderColor,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  displayName,
+                  style: TextStyle(
+                    color: borderColor,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                  ),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: borderColor.withOpacity(0.18),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  'Ação externa',
+                  style: TextStyle(
+                    color: borderColor,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (summary.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              summary,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 13,
+                height: 1.35,
+              ),
+            ),
+          ],
+          const SizedBox(height: 10),
+          if (isPending)
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    key: Key('reject_btn_$approvalId'),
+                    onPressed: (isResolving || onDecision == null || approvalId.isEmpty)
+                        ? null
+                        : () => onDecision!(approvalId, false),
+                    icon: const Icon(Icons.close, size: 16),
+                    label: const Text('Cancelar'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.redAccent.shade100,
+                      side: BorderSide(color: Colors.redAccent.shade100.withOpacity(0.6)),
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: FilledButton.icon(
+                    key: Key('approve_btn_$approvalId'),
+                    onPressed: (isResolving || onDecision == null || approvalId.isEmpty)
+                        ? null
+                        : () => onDecision!(approvalId, true),
+                    icon: isResolving
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.black,
+                            ),
+                          )
+                        : const Icon(Icons.check, size: 16),
+                    label: Text(isResolving ? 'Executando...' : 'Confirmar'),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.tealAccent.shade400,
+                      foregroundColor: Colors.black,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                    ),
+                  ),
+                ),
+              ],
+            )
+          else
+            Text(
+              status == 'executed'
+                  ? '✅ Confirmada e executada'
+                  : status == 'rejected'
+                      ? '❌ Cancelada pelo usuário'
+                      : '⚠️ Falhou ao executar',
+              style: TextStyle(
+                color: borderColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+        ],
       ),
     );
   }

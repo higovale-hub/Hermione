@@ -35,6 +35,7 @@ from app.core.tool_registry import (
     ToolContext,
     ToolExecutionEvent,
     ToolRegistry,
+    ToolRiskLevel,
     default_tool_registry,
 )
 
@@ -44,6 +45,7 @@ DEFAULT_MAX_ITERATIONS = 6
 
 ToolCallHook = Callable[[dict[str, Any]], Any | Awaitable[Any]]
 ToolResultHook = Callable[[ToolExecutionEvent], Any | Awaitable[Any]]
+ApprovalHook = Callable[[dict[str, Any]], Any | Awaitable[Any]]
 
 
 class ReActState(TypedDict):
@@ -51,6 +53,7 @@ class ReActState(TypedDict):
 
     messages: list[BaseMessage]
     tool_events: list[dict[str, Any]]
+    pending_approvals: list[dict[str, Any]]
     iterations: int
     max_iterations: int
     final_response: str | None
@@ -62,6 +65,7 @@ class ReActResult(BaseModel):
 
     content: str
     tool_events: list[ToolExecutionEvent] = Field(default_factory=list)
+    pending_approvals: list[dict[str, Any]] = Field(default_factory=list)
     iterations: int = 0
     provider: str | None = None
 
@@ -140,8 +144,10 @@ def build_react_graph(
     llm: Any | None = None,
     role: LLMRole = LLMRole.AGENT,
     categories: list[str] | None = None,
+    enforce_approvals: bool = True,
     on_tool_call: ToolCallHook | None = None,
     on_tool_result: ToolResultHook | None = None,
+    on_approval_required: ApprovalHook | None = None,
 ):
     """Build and compile a LangGraph `Agent ⇄ Tools` ReAct StateGraph."""
     lc_tools = registry.to_langchain_tools(context, categories=categories)
@@ -209,8 +215,11 @@ def build_react_graph(
         }
 
     async def tools_node(state: ReActState) -> ReActState:
+        from app.core.approval_service import create_pending_approval, record_action_audit
+
         messages = list(state["messages"])
         tool_events = list(state["tool_events"])
+        pending_approvals = list(state.get("pending_approvals", []))
         last_msg = messages[-1]
         tool_calls = extract_tool_calls(last_msg)
 
@@ -221,12 +230,45 @@ def build_react_graph(
                 "name": tc["name"],
                 "display_name": tool_obj.display_name if tool_obj else tc["name"],
                 "arguments": tc["args"],
+                "risk_level": tool_obj.risk_level.value if tool_obj else ToolRiskLevel.READ.value,
             }
             if on_tool_call is not None:
                 try:
                     await _maybe_await(on_tool_call(call_payload))
                 except Exception as hook_err:
                     logger.debug("on_tool_call hook error: %s", hook_err)
+
+            # Human-in-the-Loop interrupt for EXTERNAL_ACTION tools
+            if (
+                enforce_approvals
+                and tool_obj is not None
+                and tool_obj.risk_level == ToolRiskLevel.EXTERNAL_ACTION
+                and tc["args"].get("confirmed") is not True
+            ):
+                approval_payload = await create_pending_approval(
+                    user_id=context.user_id,
+                    conversation_id=context.conversation_id,
+                    tool=tool_obj,
+                    arguments=tc["args"],
+                )
+                pending_approvals.append(approval_payload)
+                if on_approval_required is not None:
+                    try:
+                        await _maybe_await(on_approval_required(approval_payload))
+                    except Exception as hook_err:
+                        logger.debug("on_approval_required hook error: %s", hook_err)
+
+                paused_msg = (
+                    f"⏸️ Ação pausada aguardando aprovação do usuário: {approval_payload['summary']}"
+                )
+                messages.append(
+                    ToolMessage(
+                        content=paused_msg,
+                        tool_call_id=tc["id"],
+                        name=tc["name"],
+                    )
+                )
+                continue
 
             event = await registry.execute(
                 name=tc["name"],
@@ -235,6 +277,19 @@ def build_react_graph(
                 call_id=tc["id"],
             )
             tool_events.append(event.model_dump(mode="json"))
+
+            # Record full audit trail in PostgreSQL (non-fatal if DB unavailable)
+            await record_action_audit(
+                user_id=context.user_id,
+                conversation_id=context.conversation_id,
+                tool_name=event.name,
+                display_name=event.display_name,
+                risk_level=event.risk_level.value,
+                arguments=event.arguments,
+                status=event.status,
+                result_preview=event.result,
+                duration_ms=event.duration_ms,
+            )
 
             if on_tool_result is not None:
                 try:
@@ -250,14 +305,28 @@ def build_react_graph(
                 )
             )
 
+        # If any external action was paused, interrupt loop cleanly and return confirmation prompt
+        final_override = state.get("final_response")
+        if pending_approvals:
+            summaries = "\n".join(f"• {a['summary']}" for a in pending_approvals)
+            final_override = (
+                "🔒 Antes de executar esta ação externa, preciso da sua confirmação:\n\n"
+                f"{summaries}\n\n"
+                "Use os botões **Confirmar** ou **Cancelar** abaixo."
+            )
+
         return {
             **state,
             "messages": messages,
             "tool_events": tool_events,
+            "pending_approvals": pending_approvals,
+            "final_response": final_override,
         }
 
     def should_continue(state: ReActState) -> str:
         if state.get("final_response") is not None:
+            return "finish"
+        if state.get("pending_approvals"):
             return "finish"
         messages = state.get("messages", [])
         if not messages:
@@ -266,6 +335,11 @@ def build_react_graph(
         if extract_tool_calls(last_msg) and state["iterations"] <= state["max_iterations"]:
             return "tools"
         return "finish"
+
+    def after_tools(state: ReActState) -> str:
+        if state.get("pending_approvals"):
+            return "finish"
+        return "agent"
 
     graph = StateGraph(ReActState)
     graph.add_node("agent", agent_node)
@@ -279,7 +353,14 @@ def build_react_graph(
             "finish": END,
         },
     )
-    graph.add_edge("tools", "agent")
+    graph.add_conditional_edges(
+        "tools",
+        after_tools,
+        {
+            "agent": "agent",
+            "finish": END,
+        },
+    )
     return graph.compile()
 
 
@@ -292,8 +373,10 @@ async def run_react_loop(
     role: LLMRole = LLMRole.AGENT,
     max_iterations: int = DEFAULT_MAX_ITERATIONS,
     categories: list[str] | None = None,
+    enforce_approvals: bool = True,
     on_tool_call: ToolCallHook | None = None,
     on_tool_result: ToolResultHook | None = None,
+    on_approval_required: ApprovalHook | None = None,
 ) -> ReActResult:
     """Execute the LangGraph ReAct loop (`Agent ⇄ Tools`) and return structured results."""
     active_registry = registry if registry is not None else default_tool_registry
@@ -303,13 +386,16 @@ async def run_react_loop(
         llm=llm,
         role=role,
         categories=categories,
+        enforce_approvals=enforce_approvals,
         on_tool_call=on_tool_call,
         on_tool_result=on_tool_result,
+        on_approval_required=on_approval_required,
     )
 
     initial_state: ReActState = {
         "messages": list(messages),
         "tool_events": [],
+        "pending_approvals": [],
         "iterations": 0,
         "max_iterations": max(1, max_iterations),
         "final_response": None,
@@ -325,6 +411,7 @@ async def run_react_loop(
     return ReActResult(
         content=content or "Desculpe, não consegui gerar uma resposta agora.",
         tool_events=events,
+        pending_approvals=list(final_state.get("pending_approvals", [])),
         iterations=final_state.get("iterations", 0),
         provider=final_state.get("provider"),
     )

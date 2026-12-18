@@ -63,4 +63,12 @@ class ApiConfig {
   // Long-term personal memories
   static const String memoriesPath = '/api/v1/memories';
   static String memoryPath(String id) => '/api/v1/memories/$id';
+
+  // Human-in-the-loop approvals & action audit
+  static const String approvalsPath = '/api/v1/actions/approvals';
+  static String approveActionPath(String id) =>
+      '/api/v1/actions/approvals/$id/approve';
+  static String rejectActionPath(String id) =>
+      '/api/v1/actions/approvals/$id/reject';
+  static const String actionAuditPath = '/api/v1/actions/audit';
 }

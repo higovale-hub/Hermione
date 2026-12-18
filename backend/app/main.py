@@ -64,6 +64,8 @@ async def lifespan(app: FastAPI):
         PersonalNote,
         UserIntegration,
         UserMemory,
+        AgentActionApproval,
+        AgentActionLog,
     )
 
     try:

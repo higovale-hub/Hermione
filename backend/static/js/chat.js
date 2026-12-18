@@ -6,6 +6,7 @@ window.Chat = (() => {
     let streamingEl = null;
     let streamingText = '';
     let pendingFile = null;
+    let pendingStreamApprovals = [];
 
     function onFileSelected(inputEl) {
         const file = inputEl.files && inputEl.files[0];
@@ -39,6 +40,14 @@ window.Chat = (() => {
             if (data.type === 'start') {
                 streamingText = '';
                 streamingEl = null;
+                pendingStreamApprovals = [];
+                return;
+            }
+
+            if (data.type === 'approval_required') {
+                if (data.approval) {
+                    pendingStreamApprovals.push(data.approval);
+                }
                 return;
             }
 
@@ -57,11 +66,17 @@ window.Chat = (() => {
             }
 
             hideTyping();
+            const approvals = mergeApprovals(data.pending_approvals, pendingStreamApprovals);
+            pendingStreamApprovals = [];
+
             if (data.type === 'done' && streamingEl) {
                 const p = streamingEl.querySelector('.msg-content');
                 if (p) p.textContent = data.content || streamingText;
                 const badges = streamingEl.querySelector('.msg-badges');
                 if (badges) badges.innerHTML = buildBadges(data.intent, data.personality_mode);
+                if (approvals.length) {
+                    appendApprovalCards(streamingEl, approvals);
+                }
                 streamingEl = null;
                 streamingText = '';
                 return;
@@ -69,7 +84,7 @@ window.Chat = (() => {
 
             streamingEl = null;
             streamingText = '';
-            addMessage('assistant', data.content, data.intent, data.personality_mode);
+            addMessage('assistant', data.content, data.intent, data.personality_mode, false, approvals);
         });
     }
 
@@ -96,7 +111,7 @@ window.Chat = (() => {
                 }
                 const resp = await rawResp.json();
                 hideTyping();
-                addMessage('assistant', resp.content, resp.intent, resp.personality_mode);
+                addMessage('assistant', resp.content, resp.intent, resp.personality_mode, false, resp.pending_approvals || []);
                 if (resp.conversation_id) conversationId = resp.conversation_id;
             } catch (e) {
                 hideTyping();
@@ -123,7 +138,7 @@ window.Chat = (() => {
                     conversation_id: conversationId,
                 });
                 hideTyping();
-                addMessage('assistant', resp.content, resp.intent, resp.personality_mode);
+                addMessage('assistant', resp.content, resp.intent, resp.personality_mode, false, resp.pending_approvals || []);
                 conversationId = resp.conversation_id;
             } catch (e) {
                 hideTyping();
@@ -157,7 +172,94 @@ window.Chat = (() => {
         return parts.join(' ');
     }
 
-    function addMessage(role, content, intent = null, personalityMode = null, isStreaming = false) {
+    function mergeApprovals(fromFrame, fromStream) {
+        const result = [];
+        const seen = new Set();
+        for (const list of [fromFrame || [], fromStream || []]) {
+            for (const item of list) {
+                if (!item) continue;
+                const key = item.id || JSON.stringify(item);
+                if (!seen.has(key)) {
+                    seen.add(key);
+                    result.push(item);
+                }
+            }
+        }
+        return result;
+    }
+
+    async function decideApproval(approvalId, approve, cardEl) {
+        const buttons = cardEl.querySelectorAll('button');
+        buttons.forEach((b) => { b.disabled = true; });
+        const statusEl = cardEl.querySelector('.approval-status');
+        if (statusEl) statusEl.textContent = approve ? 'Executando ação...' : 'Cancelando...';
+
+        try {
+            const path = `/actions/approvals/${encodeURIComponent(approvalId)}/${approve ? 'approve' : 'reject'}`;
+            const resp = await API.postJson(path, {});
+            const st = (resp.approval && resp.approval.status) || (approve ? 'executed' : 'rejected');
+            const actionsRow = cardEl.querySelector('.approval-actions');
+            if (actionsRow) actionsRow.remove();
+            if (statusEl) {
+                statusEl.textContent = st === 'executed'
+                    ? '✅ Confirmada e executada'
+                    : st === 'rejected'
+                        ? '❌ Cancelada pelo usuário'
+                        : '⚠️ Falhou ao executar';
+            }
+            if (resp.message) {
+                addMessage('assistant', resp.message);
+            }
+        } catch (e) {
+            buttons.forEach((b) => { b.disabled = false; });
+            if (statusEl) statusEl.textContent = 'Erro ao processar confirmação. Tente novamente.';
+        }
+    }
+
+    function appendApprovalCards(msgEl, approvals) {
+        const bubble = msgEl.querySelector('.msg-bubble');
+        if (!bubble || !approvals || !approvals.length) return;
+        const wrap = document.createElement('div');
+        wrap.className = 'mt-2 space-y-2';
+
+        for (const ap of approvals) {
+            const card = document.createElement('div');
+            card.className = 'rounded-xl border border-amber-500/60 bg-amber-950/40 p-3 text-xs';
+            const title = escapeHtml(ap.display_name || ap.tool_name || 'Ação externa');
+            const summary = escapeHtml(ap.summary || '');
+            const status = ap.status || 'pending';
+            const isPending = status === 'pending';
+
+            card.innerHTML = `
+                <div class="flex items-center justify-between gap-2 mb-1">
+                    <span class="font-semibold text-amber-300">🛡️ ${title}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-200 text-[10px]">Ação externa</span>
+                </div>
+                <p class="text-gray-100 whitespace-pre-wrap mb-2">${summary}</p>
+                <div class="approval-status text-[11px] text-amber-200 mb-2">${isPending ? 'Aguardando sua confirmação' : escapeHtml(status)}</div>
+                ${isPending ? `
+                    <div class="approval-actions flex gap-2">
+                        <button type="button" class="btn-reject flex-1 px-3 py-1.5 rounded-lg border border-red-400/50 text-red-200 hover:bg-red-900/40 transition">Cancelar</button>
+                        <button type="button" class="btn-approve flex-1 px-3 py-1.5 rounded-lg bg-emerald-500 text-gray-950 font-semibold hover:bg-emerald-400 transition">Confirmar</button>
+                    </div>
+                ` : ''}
+            `;
+
+            if (isPending && ap.id) {
+                const rejectBtn = card.querySelector('.btn-reject');
+                const approveBtn = card.querySelector('.btn-approve');
+                if (rejectBtn) rejectBtn.addEventListener('click', () => decideApproval(ap.id, false, card));
+                if (approveBtn) approveBtn.addEventListener('click', () => decideApproval(ap.id, true, card));
+            }
+            wrap.appendChild(card);
+        }
+
+        bubble.appendChild(wrap);
+        const container = document.getElementById('chat-messages');
+        if (container) container.scrollTop = container.scrollHeight;
+    }
+
+    function addMessage(role, content, intent = null, personalityMode = null, isStreaming = false, pendingApprovals = []) {
         const container = document.getElementById('chat-messages');
         const div = document.createElement('div');
         div.className = 'chat-msg flex ' + (role === 'user' ? 'justify-end' : 'justify-start');
@@ -177,11 +279,15 @@ window.Chat = (() => {
             : '';
 
         div.innerHTML = `
-            <div class="max-w-[80%] ${bubbleClass} rounded-2xl px-4 py-3 ${role === 'user' ? 'rounded-br-md' : 'rounded-bl-md'}">
+            <div class="msg-bubble max-w-[80%] ${bubbleClass} rounded-2xl px-4 py-3 ${role === 'user' ? 'rounded-br-md' : 'rounded-bl-md'}">
                 <p class="msg-content text-sm whitespace-pre-wrap">${escapeHtml(content || '')}</p>
                 ${badgesBlock}
             </div>
         `;
+
+        if (role === 'assistant' && pendingApprovals && pendingApprovals.length) {
+            appendApprovalCards(div, pendingApprovals);
+        }
 
         container.appendChild(div);
         container.scrollTop = container.scrollHeight;

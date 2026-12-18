@@ -1,5 +1,6 @@
 """SQLAlchemy models package."""
 
+from app.models.action_audit import AgentActionApproval, AgentActionLog
 from app.models.base import Base
 from app.models.conversation import Conversation
 from app.models.device import Device
@@ -15,6 +16,8 @@ from app.models.routine import Routine
 from app.models.user import User, UserRole
 
 __all__ = [
+    "AgentActionApproval",
+    "AgentActionLog",
     "Base",
     "Conversation",
     "Device",

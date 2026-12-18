@@ -96,6 +96,7 @@ class ChatState {
     this.isWebSocketConnected = false,
     this.personalityMode = 'nerd',
     this.retryQueue,
+    this.resolvingApprovalIds = const {},
   });
 
   /// Messages in the conversation. Max 500, chronological order.
@@ -119,6 +120,9 @@ class ChatState {
   /// Queue of messages awaiting retry.
   final MessageQueue? retryQueue;
 
+  /// Approval IDs currently being confirmed or rejected over HTTP.
+  final Set<String> resolvingApprovalIds;
+
   ChatState copyWith({
     List<ChatMessage>? messages,
     String? conversationId,
@@ -127,6 +131,7 @@ class ChatState {
     bool? isWebSocketConnected,
     String? personalityMode,
     MessageQueue? retryQueue,
+    Set<String>? resolvingApprovalIds,
   }) {
     return ChatState(
       messages: messages ?? this.messages,
@@ -136,6 +141,7 @@ class ChatState {
       isWebSocketConnected: isWebSocketConnected ?? this.isWebSocketConnected,
       personalityMode: personalityMode ?? this.personalityMode,
       retryQueue: retryQueue ?? this.retryQueue,
+      resolvingApprovalIds: resolvingApprovalIds ?? this.resolvingApprovalIds,
     );
   }
 }
@@ -175,6 +181,9 @@ class ChatNotifier extends StateNotifier<ChatState> {
 
   /// Tracks whether an incremental WebSocket streaming response is active.
   bool _isStreamingMessage = false;
+
+  /// Accumulates `approval_required` events received mid-stream before `done`.
+  final List<Map<String, dynamic>> _pendingStreamApprovals = [];
 
   /// Validates whether a message text is acceptable for sending.
   ///
@@ -291,6 +300,8 @@ class ChatNotifier extends StateNotifier<ChatState> {
         intent: data['intent'] as String?,
         timestamp: DateTime.now(),
         personalityMode: data['personality_mode'] as String?,
+        pendingApprovals: _parseMapList(data['pending_approvals']),
+        toolCalls: _parseMapList(data['tool_calls']),
       );
 
       state = state.copyWith(
@@ -528,6 +539,8 @@ class ChatNotifier extends StateNotifier<ChatState> {
         intent: data['intent'] as String?,
         timestamp: DateTime.now(),
         personalityMode: data['personality_mode'] as String?,
+        pendingApprovals: _parseMapList(data['pending_approvals']),
+        toolCalls: _parseMapList(data['tool_calls']),
       );
 
       state = state.copyWith(
@@ -549,6 +562,90 @@ class ChatNotifier extends StateNotifier<ChatState> {
       state = state.copyWith(
         isLoading: false,
         error: 'Erro inesperado: $e',
+      );
+    }
+  }
+
+  /// Confirms or rejects a paused external action (Human-in-the-Loop).
+  Future<void> decideApproval(
+    String approvalId, {
+    required bool approve,
+  }) async {
+    if (state.resolvingApprovalIds.contains(approvalId)) return;
+
+    state = state.copyWith(
+      resolvingApprovalIds: {...state.resolvingApprovalIds, approvalId},
+      error: null,
+    );
+
+    try {
+      final dio = _createDio();
+      final endpoint = approve
+          ? ApiConfig.approveActionPath(approvalId)
+          : ApiConfig.rejectActionPath(approvalId);
+      final response = await dio.post(endpoint);
+      final data = response.data is Map
+          ? Map<String, dynamic>.from(response.data as Map)
+          : <String, dynamic>{};
+
+      final updatedApproval = data['approval'] is Map
+          ? Map<String, dynamic>.from(data['approval'] as Map)
+          : <String, dynamic>{
+              'id': approvalId,
+              'status': approve ? 'executed' : 'rejected',
+            };
+      final feedbackText = (data['message'] as String?)?.trim() ??
+          (approve
+              ? 'Ação confirmada e executada!'
+              : 'Ação cancelada! Nada foi executado.');
+
+      final updatedMessages = state.messages.map((msg) {
+        if (msg.pendingApprovals.isEmpty) return msg;
+        final replaced = msg.pendingApprovals.map((item) {
+          if (item['id']?.toString() == approvalId) {
+            return {...item, ...updatedApproval};
+          }
+          return item;
+        }).toList();
+        return msg.copyWith(pendingApprovals: replaced);
+      }).toList();
+
+      if (feedbackText.isNotEmpty) {
+        updatedMessages.add(
+          ChatMessage(
+            content: feedbackText,
+            role: 'assistant',
+            conversationId: state.conversationId,
+            timestamp: DateTime.now(),
+            personalityMode: state.personalityMode,
+          ),
+        );
+      }
+
+      final nextResolving = Set<String>.from(state.resolvingApprovalIds)
+        ..remove(approvalId);
+      state = state.copyWith(
+        messages: updatedMessages,
+        resolvingApprovalIds: nextResolving,
+      );
+      _enforceMessageLimit();
+    } on DioException catch (e) {
+      final nextResolving = Set<String>.from(state.resolvingApprovalIds)
+        ..remove(approvalId);
+      final detail = e.response?.data is Map
+          ? ((e.response!.data as Map)['detail'] as String? ??
+              (e.response!.data as Map)['message'] as String?)
+          : null;
+      state = state.copyWith(
+        resolvingApprovalIds: nextResolving,
+        error: detail ?? _extractDioError(e),
+      );
+    } catch (e) {
+      final nextResolving = Set<String>.from(state.resolvingApprovalIds)
+        ..remove(approvalId);
+      state = state.copyWith(
+        resolvingApprovalIds: nextResolving,
+        error: 'Erro ao processar confirmação: $e',
       );
     }
   }
@@ -604,11 +701,21 @@ class ChatNotifier extends StateNotifier<ChatState> {
 
     if (eventType == 'start') {
       _isStreamingMessage = false;
+      _pendingStreamApprovals.clear();
       state = state.copyWith(
         conversationId:
             data['conversation_id'] as String? ?? state.conversationId,
       );
       _updatePersonalityMode(data);
+      return;
+    }
+
+    if (eventType == 'approval_required') {
+      _startResponseTimeout();
+      final approval = data['approval'];
+      if (approval is Map) {
+        _pendingStreamApprovals.add(Map<String, dynamic>.from(approval));
+      }
       return;
     }
 
@@ -661,7 +768,19 @@ class ChatNotifier extends StateNotifier<ChatState> {
     // Cancel the response timeout (final response received)
     _cancelResponseTimeout();
 
-    final finalMessage = ChatMessage.fromWebSocket(data);
+    var finalMessage = ChatMessage.fromWebSocket(data);
+    if (_pendingStreamApprovals.isNotEmpty) {
+      final merged = <Map<String, dynamic>>[...finalMessage.pendingApprovals];
+      final existingIds = merged.map((a) => a['id']?.toString()).toSet();
+      for (final item in _pendingStreamApprovals) {
+        final itemId = item['id']?.toString();
+        if (itemId == null || !existingIds.contains(itemId)) {
+          merged.add(item);
+        }
+      }
+      finalMessage = finalMessage.copyWith(pendingApprovals: merged);
+      _pendingStreamApprovals.clear();
+    }
     final List<ChatMessage> updatedMessages;
     if (eventType == 'done' &&
         _isStreamingMessage &&
@@ -686,6 +805,14 @@ class ChatNotifier extends StateNotifier<ChatState> {
 
     // Enforce message limit
     _enforceMessageLimit();
+  }
+
+  List<Map<String, dynamic>> _parseMapList(dynamic raw) {
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
   }
 
   /// Creates a configured Dio instance with auth token.
