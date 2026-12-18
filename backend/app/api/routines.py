@@ -37,6 +37,7 @@ class DeviceConditionSchema(BaseModel):
 class RoutineTriggerSchema(BaseModel):
     type: Literal["time", "condition"]
     time: str | None = None
+    days: list[Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]] | None = None
     condition: DeviceConditionSchema | None = None
 
     @model_validator(mode="after")
@@ -51,9 +52,42 @@ class RoutineTriggerSchema(BaseModel):
 
 
 class RoutineActionSchema(BaseModel):
-    device_id: str = Field(..., min_length=1, max_length=100)
-    action: str = Field(..., min_length=1, max_length=50)
+    type: Literal["iot", "agent_prompt", "morning_briefing"] | None = None
+    device_id: str | None = Field(default=None, min_length=1, max_length=100)
+    action: str | None = Field(default=None, min_length=1, max_length=50)
     params: dict[str, Any] | None = None
+    prompt: str | None = Field(default=None, min_length=2, max_length=2000)
+    city: str | None = Field(default=None, min_length=2, max_length=80)
+
+    @model_validator(mode="after")
+    def validate_action_shape(self):
+        if self.type == "agent_prompt":
+            if not self.prompt:
+                raise ValueError("Action type 'agent_prompt' requires a 'prompt'")
+        elif self.type == "morning_briefing":
+            return self
+        else:
+            if not self.device_id or not self.action:
+                raise ValueError("IoT action requires 'device_id' and 'action'")
+        return self
+
+
+class MorningBriefingConfigRequest(BaseModel):
+    time: str = Field(default="07:30", description="Horário HH:MM")
+    city: str = Field(default="São Paulo", min_length=2, max_length=80)
+    days: list[Literal["mon", "tue", "wed", "thu", "fri", "sat", "sun"]] = Field(default_factory=list)
+    is_active: bool = True
+
+    @model_validator(mode="after")
+    def validate_time(self):
+        if not _TIME_RE.match(self.time):
+            raise ValueError("Field 'time' must be in HH:MM format (00:00-23:59)")
+        return self
+
+
+class MorningBriefingRunRequest(BaseModel):
+    city: str = Field(default="São Paulo", min_length=2, max_length=80)
+    deliver: bool = False
 
 
 class RoutineCreateRequest(BaseModel):
@@ -113,7 +147,7 @@ async def create_routine(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """Create a new automation routine."""
+    """Create a new automation routine (IoT, agent_prompt, or morning_briefing)."""
     routine = Routine(
         user_id=current_user.id,
         name=request.name.strip(),
@@ -125,6 +159,61 @@ async def create_routine(
     await db.flush()
     await db.refresh(routine)
     return _serialize_routine(routine)
+
+
+@router.post("/morning-briefing", response_model=RoutineResponse)
+async def upsert_morning_briefing_routine(
+    request: MorningBriefingConfigRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Configure or update the user's daily Morning Briefing proactive routine."""
+    trigger: dict[str, Any] = {"type": "time", "time": request.time}
+    if request.days:
+        trigger["days"] = list(request.days)
+    actions = [{"type": "morning_briefing", "city": request.city.strip()}]
+
+    result = await db.execute(
+        select(Routine).where(
+            Routine.user_id == current_user.id,
+            Routine.name == "Briefing Matinal",
+        )
+    )
+    existing = result.scalar_one_or_none()
+    if existing is not None:
+        existing.trigger = trigger
+        existing.actions = actions
+        existing.is_active = request.is_active
+        routine = existing
+    else:
+        routine = Routine(
+            user_id=current_user.id,
+            name="Briefing Matinal",
+            trigger=trigger,
+            actions=actions,
+            is_active=request.is_active,
+        )
+        db.add(routine)
+
+    await db.flush()
+    await db.refresh(routine)
+    return _serialize_routine(routine)
+
+
+@router.post("/morning-briefing/run-now")
+async def run_morning_briefing_now(
+    request: MorningBriefingRunRequest | None = None,
+    current_user: User = Depends(get_current_user),
+):
+    """Generate (and optionally deliver via Push/Telegram) the Morning Briefing immediately."""
+    from app.core.proactive import generate_morning_briefing
+
+    req = request or MorningBriefingRunRequest()
+    return await generate_morning_briefing(
+        current_user.id,
+        city=req.city,
+        deliver=req.deliver,
+    )
 
 
 @router.put("/{routine_id}", response_model=RoutineResponse)
