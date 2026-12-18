@@ -103,6 +103,12 @@ class Settings(BaseSettings):
     fcm_project_id: str = ""
     fcm_credentials_path: str = ""
 
+    # Google OAuth 2.0 (Calendar / Gmail) & Integrations Encryption
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = "http://localhost:8000/api/v1/integrations/google/callback"
+    integrations_encryption_key: str = ""
+
     # CORS
     cors_origins: list[str] = ["http://localhost:3000", "http://localhost:8080"]
     cors_origins_production: list[str] = []

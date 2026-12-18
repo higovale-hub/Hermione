@@ -6,6 +6,7 @@ from app.api.alexa import router as alexa_router
 from app.api.auth import router as auth_router
 from app.api.conversation import router as conversation_router
 from app.api.devices import router as devices_router
+from app.api.integrations import router as integrations_router
 from app.api.llm_status import router as llm_router
 from app.api.notifications import router as notifications_router
 from app.api.nutrition import router as nutrition_router
@@ -20,6 +21,7 @@ router.include_router(alexa_router, prefix="/alexa", tags=["alexa"])
 router.include_router(auth_router, prefix="/auth", tags=["auth"])
 router.include_router(conversation_router, prefix="/conversation", tags=["conversation"])
 router.include_router(devices_router, prefix="/devices", tags=["devices"])
+router.include_router(integrations_router, prefix="/integrations", tags=["integrations"])
 router.include_router(llm_router)
 router.include_router(notifications_router, prefix="/notifications", tags=["notifications"])
 router.include_router(nutrition_router, prefix="/nutrition", tags=["nutrition"])

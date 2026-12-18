@@ -3,6 +3,7 @@
 from app.models.base import Base
 from app.models.conversation import Conversation
 from app.models.device import Device
+from app.models.integration import UserIntegration
 from app.models.learned_fact import LearnedFact
 from app.models.message import Message
 from app.models.notification import NotificationPreference, PushToken
@@ -27,5 +28,6 @@ __all__ = [
     "Reminder",
     "Routine",
     "User",
+    "UserIntegration",
     "UserRole",
 ]

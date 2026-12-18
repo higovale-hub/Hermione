@@ -62,6 +62,7 @@ async def lifespan(app: FastAPI):
         PersonalTask,
         Reminder,
         PersonalNote,
+        UserIntegration,
     )
 
     try:
