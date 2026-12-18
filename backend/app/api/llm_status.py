@@ -12,6 +12,7 @@ from app.core.llm_provider import (
     check_ollama_health,
     get_active_provider,
     get_configured_providers,
+    get_gemini_model_routing_table,
     get_llm_metrics,
     get_openai_model_routing_table,
     get_routing_table,
@@ -63,6 +64,8 @@ async def llm_status(current_user: User = Depends(get_current_user)):
             "gemini": {
                 "configured": LLMProvider.GEMINI.value in configured,
                 "model": settings.gemini_model,
+                "fast_model": settings.gemini_fast_model,
+                "models_by_role": get_gemini_model_routing_table(),
             },
             "openai": {
                 "configured": LLMProvider.OPENAI.value in configured,

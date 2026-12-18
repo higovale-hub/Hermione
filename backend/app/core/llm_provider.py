@@ -3,7 +3,7 @@
 Supported providers:
 - Ollama (local LLaMA / hermione:latest)
 - Anthropic (Claude 3.5 Sonnet / Haiku)
-- Google Gemini (Gemini 2.0 Flash)
+- Google Gemini 4 Family (Gemini 4 Hydrogen & Gemini 4 Helium — search, multimodal vision & fallback)
 - OpenAI GPT-6 Family (task-routed: GPT-6.3 Astra, GPT-6.2 Sol, GPT-6.1 Terra, GPT-6 Luna)
 - Mock mode (automatic fallback when no real provider is configured)
 
@@ -109,7 +109,28 @@ OPENAI_REASONING_EFFORT_MAP: dict[LLMRole, str] = {
     LLMRole.ALEXA: "low",
 }
 
+# Gemini 4 tier assignment per LLMRole:
+# - hydrogen (gemini-4-hydrogen): Search synthesis, deep fallback, main conversation fallback
+# - helium   (gemini-4-helium):   Fast multimodal vision (images/PDFs/spreadsheets), ReAct/fast fallback
+GEMINI_TIER_MAP: dict[LLMRole, str] = {
+    LLMRole.SEARCH: "hydrogen",
+    LLMRole.DEEP_ANALYSIS: "hydrogen",
+    LLMRole.DEV_TASK: "hydrogen",
+    LLMRole.CONVERSATION: "hydrogen",
+    LLMRole.VISION: "helium",
+    LLMRole.AGENT: "helium",
+    LLMRole.LEARNING: "helium",
+    LLMRole.INTENT: "helium",
+    LLMRole.MODE_DETECTION: "helium",
+    LLMRole.AUTOMATION: "helium",
+    LLMRole.ALEXA: "helium",
+}
+
 # Default task-based provider preference order (used in 'auto' routing mode)
+# Hybrid strategy:
+# - Gemini 4 leads where it shines (SEARCH & multimodal VISION) with OpenAI GPT-6 as fallback
+# - OpenAI GPT-6 leads daily chat, ReAct agent, deep analysis, learning & ultra-fast Luna tasks
+#   with Gemini 4 as automatic fallback if OpenAI is unavailable
 DEFAULT_ROLE_ROUTING: dict[LLMRole, list[LLMProvider]] = {
     LLMRole.DEV_TASK: [
         LLMProvider.ANTHROPIC,
@@ -119,8 +140,8 @@ DEFAULT_ROLE_ROUTING: dict[LLMRole, list[LLMProvider]] = {
     ],
     LLMRole.DEEP_ANALYSIS: [
         LLMProvider.OPENAI,
-        LLMProvider.ANTHROPIC,
         LLMProvider.GEMINI,
+        LLMProvider.ANTHROPIC,
         LLMProvider.OLLAMA,
     ],
     LLMRole.SEARCH: [
@@ -129,52 +150,52 @@ DEFAULT_ROLE_ROUTING: dict[LLMRole, list[LLMProvider]] = {
         LLMProvider.ANTHROPIC,
         LLMProvider.OLLAMA,
     ],
+    LLMRole.VISION: [
+        LLMProvider.GEMINI,
+        LLMProvider.OPENAI,
+        LLMProvider.ANTHROPIC,
+        LLMProvider.OLLAMA,
+    ],
     LLMRole.CONVERSATION: [
         LLMProvider.OLLAMA,
+        LLMProvider.OPENAI,
         LLMProvider.ANTHROPIC,
         LLMProvider.GEMINI,
-        LLMProvider.OPENAI,
-    ],
-    LLMRole.VISION: [
-        LLMProvider.OPENAI,
-        LLMProvider.GEMINI,
-        LLMProvider.ANTHROPIC,
-        LLMProvider.OLLAMA,
     ],
     LLMRole.INTENT: [
         LLMProvider.OLLAMA,
-        LLMProvider.GEMINI,
         LLMProvider.OPENAI,
+        LLMProvider.GEMINI,
         LLMProvider.ANTHROPIC,
     ],
     LLMRole.MODE_DETECTION: [
         LLMProvider.OLLAMA,
-        LLMProvider.GEMINI,
         LLMProvider.OPENAI,
+        LLMProvider.GEMINI,
         LLMProvider.ANTHROPIC,
     ],
     LLMRole.ALEXA: [
         LLMProvider.OLLAMA,
-        LLMProvider.GEMINI,
         LLMProvider.OPENAI,
+        LLMProvider.GEMINI,
         LLMProvider.ANTHROPIC,
     ],
     LLMRole.LEARNING: [
         LLMProvider.OLLAMA,
-        LLMProvider.ANTHROPIC,
-        LLMProvider.GEMINI,
         LLMProvider.OPENAI,
+        LLMProvider.GEMINI,
+        LLMProvider.ANTHROPIC,
     ],
     LLMRole.AUTOMATION: [
         LLMProvider.OLLAMA,
-        LLMProvider.GEMINI,
         LLMProvider.OPENAI,
+        LLMProvider.GEMINI,
         LLMProvider.ANTHROPIC,
     ],
     LLMRole.AGENT: [
         LLMProvider.OPENAI,
-        LLMProvider.ANTHROPIC,
         LLMProvider.GEMINI,
+        LLMProvider.ANTHROPIC,
         LLMProvider.OLLAMA,
     ],
 }
@@ -278,6 +299,27 @@ def resolve_openai_model(role: LLMRole) -> str:
 def get_openai_model_routing_table() -> dict[str, str]:
     """Return the active OpenAI model selected for every LLMRole."""
     return {role.value: resolve_openai_model(role) for role in LLMRole}
+
+
+def resolve_gemini_model(role: LLMRole) -> str:
+    """Resolve the best Gemini model for `role` (Gemini 4 Hydrogen / Gemini 4 Helium)."""
+    role_override = (getattr(settings, f"gemini_model_{role.value}", "") or "").strip()
+    if role_override:
+        return role_override
+
+    tier = GEMINI_TIER_MAP.get(role, "hydrogen")
+    if tier == "helium":
+        return (
+            getattr(settings, "gemini_fast_model", "")
+            or getattr(settings, "gemini_model", "")
+            or "gemini-4-helium"
+        )
+    return getattr(settings, "gemini_model", "") or "gemini-4-hydrogen"
+
+
+def get_gemini_model_routing_table() -> dict[str, str]:
+    """Return the active Gemini model selected for every LLMRole."""
+    return {role.value: resolve_gemini_model(role) for role in LLMRole}
 
 
 def select_conversation_role(user_text: str, mode: str = "nerd") -> LLMRole:
@@ -521,10 +563,10 @@ def _create_gemini_llm(
     temperature: float | None = None,
     max_tokens: int | None = None,
 ) -> BaseChatModel:
-    """Create a ChatGoogleGenerativeAI (Gemini) instance for the given role."""
+    """Create a task-routed ChatGoogleGenerativeAI instance (Gemini 4 Hydrogen / Helium)."""
     from langchain_google_genai import ChatGoogleGenerativeAI
 
-    model = getattr(settings, "gemini_model", "gemini-2.0-flash") or "gemini-2.0-flash"
+    model = resolve_gemini_model(role)
     temp = TEMPERATURE_MAP[role] if temperature is None else temperature
     tokens = MAX_TOKENS_MAP[role] if max_tokens is None else max_tokens
 
@@ -532,7 +574,8 @@ def _create_gemini_llm(
         model=model,
         temperature=temp,
         google_api_key=settings.gemini_api_key,
-        max_output_tokens=tokens,
+        max_output_tokens=max(tokens, 256),
+        max_retries=1,
     )
 
 

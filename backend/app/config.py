@@ -59,9 +59,21 @@ class Settings(BaseSettings):
     anthropic_model: str = "claude-3-5-sonnet-latest"
     anthropic_fast_model: str = "claude-3-5-haiku-latest"
 
-    # Google Gemini
+    # Google Gemini (Gemini 4 family: Hydrogen for search/reasoning + Helium for fast vision/fallback)
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-2.0-flash"
+    gemini_model: str = "gemini-4-hydrogen"
+    gemini_fast_model: str = "gemini-4-helium"
+    gemini_model_search: str = ""
+    gemini_model_vision: str = ""
+    gemini_model_conversation: str = ""
+    gemini_model_agent: str = ""
+    gemini_model_deep_analysis: str = ""
+    gemini_model_dev_task: str = ""
+    gemini_model_intent: str = ""
+    gemini_model_mode: str = ""
+    gemini_model_learning: str = ""
+    gemini_model_automation: str = ""
+    gemini_model_alexa: str = ""
 
     # Optional per-role provider overrides (e.g., LLM_PROVIDER_DEV_TASK=anthropic)
     llm_provider_intent: str = ""

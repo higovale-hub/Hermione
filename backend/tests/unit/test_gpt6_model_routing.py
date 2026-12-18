@@ -6,11 +6,15 @@ from unittest.mock import MagicMock, patch
 from langchain_core.messages import AIMessage
 
 from app.core.llm_provider import (
+    LLMProvider,
     LLMRole,
     _create_openai_llm,
     extract_llm_text,
+    get_gemini_model_routing_table,
     get_openai_model_routing_table,
+    get_provider_chain_for_role,
     is_gpt6_or_reasoning_model,
+    resolve_gemini_model,
     resolve_openai_model,
     select_conversation_role,
 )
@@ -137,3 +141,44 @@ class TestDynamicConversationEscalationAndTextExtraction:
         assert extract_llm_text(AIMessage(content="Texto simples")) == "Texto simples"
         assert extract_llm_text([{"type": "output_text", "text": "Bloco"}]) == "Bloco"
         assert extract_llm_text(None) == ""
+
+
+class TestHybridGPT6AndGemini4Routing:
+    def test_gemini_model_routing_table_uses_hydrogen_and_helium(self):
+        table = get_gemini_model_routing_table()
+        assert table["search"] == "gemini-4-hydrogen"
+        assert table["deep_analysis"] == "gemini-4-hydrogen"
+        assert table["vision"] == "gemini-4-helium"
+        assert table["agent"] == "gemini-4-helium"
+        assert table["intent"] == "gemini-4-helium"
+
+    def test_auto_mode_with_openai_and_gemini_assigns_each_where_it_shines(self):
+        fake_settings = SimpleNamespace(
+            llm_provider="auto",
+            llm_routing_enabled=True,
+            llm_fallback_order="openai,gemini",
+            ollama_base_url="",
+            anthropic_api_key="",
+            openai_api_key="sk-proj-valid-openai-key-12345678901234567890",
+            gemini_api_key="AQ.ValidGeminiApiKeyForTesting1234567890",
+        )
+        with patch("app.core.llm_provider.settings", fake_settings):
+            # Gemini leads SEARCH & VISION, with OpenAI GPT-6 as fallback
+            assert get_provider_chain_for_role(LLMRole.SEARCH) == [LLMProvider.GEMINI, LLMProvider.OPENAI]
+            assert get_provider_chain_for_role(LLMRole.VISION) == [LLMProvider.GEMINI, LLMProvider.OPENAI]
+
+            # OpenAI GPT-6 leads CONVERSATION, AGENT, DEEP_ANALYSIS, DEV_TASK, INTENT, LEARNING
+            # with Gemini 4 as automatic fallback
+            for role in (
+                LLMRole.CONVERSATION,
+                LLMRole.AGENT,
+                LLMRole.DEEP_ANALYSIS,
+                LLMRole.DEV_TASK,
+                LLMRole.INTENT,
+                LLMRole.MODE_DETECTION,
+                LLMRole.LEARNING,
+                LLMRole.AUTOMATION,
+                LLMRole.ALEXA,
+            ):
+                assert get_provider_chain_for_role(role) == [LLMProvider.OPENAI, LLMProvider.GEMINI]
+

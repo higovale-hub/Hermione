@@ -20,6 +20,7 @@ from app.core.llm_provider import (
     get_intent_llm,
     get_conversation_llm,
     get_mode_detection_llm,
+    invoke_with_fallback,
     is_mock_mode,
     select_conversation_role,
     stream_with_fallback,
@@ -464,8 +465,19 @@ async def handle_conversation_node(state: AgentState) -> AgentState:
                     react_err,
                 )
 
-        response = await llm.ainvoke(llm_messages)
-        state["response"] = extract_llm_text(response)
+        try:
+            response = await llm.ainvoke(llm_messages)
+            state["response"] = extract_llm_text(response)
+        except Exception as primary_err:
+            logger.warning(
+                "Primary LLM failed for role=%s, attempting automatic provider fallback: %s",
+                conv_role.value,
+                primary_err,
+            )
+            response, fallback_provider = await invoke_with_fallback(conv_role, llm_messages)
+            state["context"] = state.get("context", {})
+            state["context"]["llm_provider"] = fallback_provider.value
+            state["response"] = extract_llm_text(response)
     except Exception:
         # On any LLM error, return a generic apologetic message in Portuguese
         state["response"] = (
