@@ -7,6 +7,7 @@ window.Chat = (() => {
     let streamingText = '';
     let pendingFile = null;
     let pendingStreamApprovals = [];
+    let liveToolSteps = [];
 
     function onFileSelected(inputEl) {
         const file = inputEl.files && inputEl.files[0];
@@ -41,6 +42,34 @@ window.Chat = (() => {
                 streamingText = '';
                 streamingEl = null;
                 pendingStreamApprovals = [];
+                liveToolSteps = [];
+                renderLiveToolSteps();
+                return;
+            }
+
+            if (data.type === 'tool_call') {
+                if (data.tool) {
+                    const step = Object.assign({}, data.tool, {
+                        tool_name: data.tool.tool_name || data.tool.name || 'tool',
+                        status: 'running',
+                    });
+                    liveToolSteps.push(step);
+                    renderLiveToolSteps();
+                }
+                return;
+            }
+
+            if (data.type === 'tool_result') {
+                if (data.tool) {
+                    const name = data.tool.tool_name || data.tool.name;
+                    const idx = liveToolSteps.findIndex((s) => s.status === 'running' && (s.tool_name || s.name) === name);
+                    if (idx >= 0) {
+                        liveToolSteps[idx] = Object.assign({}, liveToolSteps[idx], data.tool);
+                    } else {
+                        liveToolSteps.push(data.tool);
+                    }
+                    renderLiveToolSteps();
+                }
                 return;
             }
 
@@ -66,14 +95,20 @@ window.Chat = (() => {
             }
 
             hideTyping();
+            clearLiveToolSteps();
             const approvals = mergeApprovals(data.pending_approvals, pendingStreamApprovals);
+            const tools = (data.tool_calls && data.tool_calls.length) ? data.tool_calls : liveToolSteps.slice();
             pendingStreamApprovals = [];
+            liveToolSteps = [];
 
             if (data.type === 'done' && streamingEl) {
                 const p = streamingEl.querySelector('.msg-content');
                 if (p) p.textContent = data.content || streamingText;
                 const badges = streamingEl.querySelector('.msg-badges');
                 if (badges) badges.innerHTML = buildBadges(data.intent, data.personality_mode);
+                if (tools.length) {
+                    appendToolStepChips(streamingEl, tools);
+                }
                 if (approvals.length) {
                     appendApprovalCards(streamingEl, approvals);
                 }
@@ -84,7 +119,7 @@ window.Chat = (() => {
 
             streamingEl = null;
             streamingText = '';
-            addMessage('assistant', data.content, data.intent, data.personality_mode, false, approvals);
+            addMessage('assistant', data.content, data.intent, data.personality_mode, false, approvals, tools);
         });
     }
 
@@ -111,7 +146,7 @@ window.Chat = (() => {
                 }
                 const resp = await rawResp.json();
                 hideTyping();
-                addMessage('assistant', resp.content, resp.intent, resp.personality_mode, false, resp.pending_approvals || []);
+                addMessage('assistant', resp.content, resp.intent, resp.personality_mode, false, resp.pending_approvals || [], resp.tool_calls || []);
                 if (resp.conversation_id) conversationId = resp.conversation_id;
             } catch (e) {
                 hideTyping();
@@ -138,7 +173,7 @@ window.Chat = (() => {
                     conversation_id: conversationId,
                 });
                 hideTyping();
-                addMessage('assistant', resp.content, resp.intent, resp.personality_mode, false, resp.pending_approvals || []);
+                addMessage('assistant', resp.content, resp.intent, resp.personality_mode, false, resp.pending_approvals || [], resp.tool_calls || []);
                 conversationId = resp.conversation_id;
             } catch (e) {
                 hideTyping();
@@ -259,7 +294,74 @@ window.Chat = (() => {
         if (container) container.scrollTop = container.scrollHeight;
     }
 
-    function addMessage(role, content, intent = null, personalityMode = null, isStreaming = false, pendingApprovals = []) {
+    function emojiForToolStep(step) {
+        const status = step.status || 'success';
+        if (status === 'running') return '⏳';
+        if (status === 'error' || status === 'failed') return '⚠️';
+        const cat = (step.category || '').toLowerCase();
+        const name = (step.tool_name || step.name || '').toLowerCase();
+        if (cat === 'calendar' || name.includes('evento')) return '📅';
+        if (cat === 'gmail' || name.includes('email')) return '📧';
+        if (cat === 'memory' || name.includes('memoria')) return '🧠';
+        if (cat === 'productivity' || name.includes('task') || name.includes('reminder') || name.includes('note')) return '✅';
+        if (cat === 'iot' || name.includes('iot') || name.includes('device')) return '🏠';
+        if (cat === 'nutrition' || name.includes('food') || name.includes('meal')) return '🥗';
+        if (cat === 'search' || name.includes('search')) return '🔍';
+        if (cat === 'proactive' || name.includes('briefing')) return '☀️';
+        return '⚡';
+    }
+
+    function buildToolChipsHtml(tools) {
+        return tools.map((step) => {
+            const emoji = emojiForToolStep(step);
+            const label = escapeHtml(step.display_name || step.tool_name || step.name || 'Ação');
+            const status = step.status || 'success';
+            const dur = (typeof step.duration_ms === 'number' && step.duration_ms > 0) ? ` (${Math.round(step.duration_ms)}ms)` : '';
+            const suffix = status === 'running' ? '...' : dur;
+            const cls = status === 'running'
+                ? 'bg-hermione-900/70 border-hermione-500 text-hermione-200'
+                : (status === 'error' || status === 'failed')
+                    ? 'bg-amber-900/50 border-amber-500/70 text-amber-200'
+                    : 'bg-gray-800/90 border-gray-600 text-gray-200';
+            return `<span class="inline-flex items-center gap-1 text-[11px] px-2 py-0.5 rounded-full border ${cls}">${emoji} ${label}${suffix}</span>`;
+        }).join('');
+    }
+
+    function renderLiveToolSteps() {
+        const container = document.getElementById('chat-messages');
+        if (!container) return;
+        let bar = document.getElementById('live-tool-steps');
+        if (!liveToolSteps.length) {
+            if (bar) bar.remove();
+            return;
+        }
+        if (!bar) {
+            bar = document.createElement('div');
+            bar.id = 'live-tool-steps';
+            bar.className = 'chat-msg flex justify-start';
+            container.appendChild(bar);
+        }
+        bar.innerHTML = `<div class="flex flex-wrap gap-1.5 max-w-[80%]">${buildToolChipsHtml(liveToolSteps)}</div>`;
+        container.scrollTop = container.scrollHeight;
+    }
+
+    function clearLiveToolSteps() {
+        const bar = document.getElementById('live-tool-steps');
+        if (bar) bar.remove();
+    }
+
+    function appendToolStepChips(msgEl, tools) {
+        const bubble = msgEl.querySelector('.msg-bubble');
+        if (!bubble || !tools || !tools.length) return;
+        const existing = bubble.querySelector('.msg-tool-steps');
+        if (existing) existing.remove();
+        const wrap = document.createElement('div');
+        wrap.className = 'msg-tool-steps mb-2 flex flex-wrap gap-1.5';
+        wrap.innerHTML = buildToolChipsHtml(tools);
+        bubble.insertBefore(wrap, bubble.firstChild);
+    }
+
+    function addMessage(role, content, intent = null, personalityMode = null, isStreaming = false, pendingApprovals = [], toolCalls = []) {
         const container = document.getElementById('chat-messages');
         const div = document.createElement('div');
         div.className = 'chat-msg flex ' + (role === 'user' ? 'justify-end' : 'justify-start');
@@ -285,6 +387,9 @@ window.Chat = (() => {
             </div>
         `;
 
+        if (role === 'assistant' && toolCalls && toolCalls.length) {
+            appendToolStepChips(div, toolCalls);
+        }
         if (role === 'assistant' && pendingApprovals && pendingApprovals.length) {
             appendApprovalCards(div, pendingApprovals);
         }

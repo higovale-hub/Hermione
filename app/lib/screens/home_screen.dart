@@ -7,6 +7,7 @@ import 'package:Hermione_app/screens/chat_screen.dart';
 import 'package:Hermione_app/screens/devices_screen.dart';
 import 'package:Hermione_app/screens/routines_screen.dart';
 import 'package:Hermione_app/screens/history_screen.dart';
+import 'package:Hermione_app/screens/integrations_screen.dart';
 import 'package:Hermione_app/screens/memories_screen.dart';
 
 /// Main home screen with Material 3 NavigationBar (4 tabs).
@@ -62,6 +63,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
             onPressed: () {
               Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const MemoriesScreen()),
+              );
+            },
+          ),
+          IconButton(
+            key: const Key('open_integrations_button'),
+            icon: const Icon(Icons.settings_outlined),
+            tooltip: 'Configurações & Integrações',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const IntegrationsScreen()),
               );
             },
           ),

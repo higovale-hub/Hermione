@@ -487,6 +487,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                   ),
           ),
 
+          // Live agent tool steps while streaming a response
+          if (chatState.liveToolSteps.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
+              child: AgentToolStepsBar(
+                toolSteps: chatState.liveToolSteps,
+                isLive: true,
+              ),
+            ),
+
           // Typing indicator while waiting for assistant response
           // Validates: Requirements 2.4
           if (chatState.isLoading)
@@ -1032,6 +1042,11 @@ class _MessageBubble extends StatelessWidget {
                         ],
                       ),
                     ),
+                  if (!isUser && message.toolCalls.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: AgentToolStepsBar(toolSteps: message.toolCalls),
+                    ),
                   Text(
                     message.content,
                     style: TextStyle(
@@ -1225,6 +1240,173 @@ class _PulsingDotState extends State<_PulsingDot>
           shape: BoxShape.circle,
         ),
       ),
+    );
+  }
+}
+
+/// Visual chips summarizing each tool/action executed by Hermione
+/// (both live during WebSocket streaming and persisted inside assistant bubbles).
+class AgentToolStepsBar extends StatefulWidget {
+  const AgentToolStepsBar({
+    super.key,
+    required this.toolSteps,
+    this.isLive = false,
+  });
+
+  final List<Map<String, dynamic>> toolSteps;
+  final bool isLive;
+
+  @override
+  State<AgentToolStepsBar> createState() => _AgentToolStepsBarState();
+}
+
+class _AgentToolStepsBarState extends State<AgentToolStepsBar> {
+  bool _expanded = false;
+
+  String _emojiForStep(Map<String, dynamic> step) {
+    final status = step['status']?.toString() ?? 'success';
+    if (status == 'running') return '⏳';
+    if (status == 'error' || status == 'failed') return '⚠️';
+
+    final category = (step['category'] ?? '').toString().toLowerCase();
+    final name = (step['tool_name'] ?? step['name'] ?? '').toString().toLowerCase();
+    if (category == 'calendar' || name.contains('evento')) return '📅';
+    if (category == 'gmail' || name.contains('email')) return '📧';
+    if (category == 'memory' || name.contains('memoria')) return '🧠';
+    if (category == 'productivity' ||
+        name.contains('task') ||
+        name.contains('reminder') ||
+        name.contains('note')) {
+      return '✅';
+    }
+    if (category == 'iot' || name.contains('iot') || name.contains('device')) {
+      return '🏠';
+    }
+    if (category == 'nutrition' || name.contains('food') || name.contains('meal')) {
+      return '🥗';
+    }
+    if (category == 'search' || name.contains('search')) return '🔍';
+    if (category == 'proactive' || name.contains('briefing')) return '☀️';
+    return '⚡';
+  }
+
+  String _labelForStep(Map<String, dynamic> step) {
+    final display = (step['display_name'] ?? step['tool_name'] ?? step['name'] ?? 'Ação')
+        .toString()
+        .trim();
+    final status = step['status']?.toString() ?? 'success';
+    final duration = step['duration_ms'];
+    if (status == 'running') {
+      return '$display...';
+    }
+    if (duration is num && duration > 0) {
+      return '$display (${duration.round()}ms)';
+    }
+    return display;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.toolSteps.isEmpty) return const SizedBox.shrink();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            for (final step in widget.toolSteps)
+              InkWell(
+                onTap: widget.isLive
+                    ? null
+                    : () => setState(() => _expanded = !_expanded),
+                borderRadius: BorderRadius.circular(14),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: (step['status'] == 'running')
+                        ? Colors.tealAccent.withOpacity(0.16)
+                        : (step['status'] == 'error' ||
+                                step['status'] == 'failed')
+                            ? Colors.orange.shade900.withOpacity(0.35)
+                            : Colors.black26,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: (step['status'] == 'running')
+                          ? Colors.tealAccent.withOpacity(0.6)
+                          : (step['status'] == 'error' ||
+                                  step['status'] == 'failed')
+                              ? Colors.orangeAccent.withOpacity(0.6)
+                              : Colors.tealAccent.withOpacity(0.28),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _emojiForStep(step),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          _labelForStep(step),
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: (step['status'] == 'running')
+                                ? Colors.tealAccent
+                                : Colors.white70,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      if (!widget.isLive) ...[
+                        const SizedBox(width: 2),
+                        Icon(
+                          _expanded ? Icons.expand_less : Icons.expand_more,
+                          size: 13,
+                          color: Colors.white38,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+        if (_expanded && !widget.isLive) ...[
+          const SizedBox(height: 6),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Colors.black26,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.white12),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final step in widget.toolSteps)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      '• ${step['display_name'] ?? step['tool_name'] ?? 'tool'}'
+                      ' [${step['risk_level'] ?? 'read'}] — ${step['status'] ?? 'success'}',
+                      style: const TextStyle(
+                        color: Colors.white60,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 }

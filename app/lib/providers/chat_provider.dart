@@ -97,6 +97,7 @@ class ChatState {
     this.personalityMode = 'nerd',
     this.retryQueue,
     this.resolvingApprovalIds = const {},
+    this.liveToolSteps = const [],
   });
 
   /// Messages in the conversation. Max 500, chronological order.
@@ -123,6 +124,9 @@ class ChatState {
   /// Approval IDs currently being confirmed or rejected over HTTP.
   final Set<String> resolvingApprovalIds;
 
+  /// Real-time tool execution steps streamed during the current agent turn.
+  final List<Map<String, dynamic>> liveToolSteps;
+
   ChatState copyWith({
     List<ChatMessage>? messages,
     String? conversationId,
@@ -132,6 +136,7 @@ class ChatState {
     String? personalityMode,
     MessageQueue? retryQueue,
     Set<String>? resolvingApprovalIds,
+    List<Map<String, dynamic>>? liveToolSteps,
   }) {
     return ChatState(
       messages: messages ?? this.messages,
@@ -142,6 +147,7 @@ class ChatState {
       personalityMode: personalityMode ?? this.personalityMode,
       retryQueue: retryQueue ?? this.retryQueue,
       resolvingApprovalIds: resolvingApprovalIds ?? this.resolvingApprovalIds,
+      liveToolSteps: liveToolSteps ?? this.liveToolSteps,
     );
   }
 }
@@ -705,8 +711,46 @@ class ChatNotifier extends StateNotifier<ChatState> {
       state = state.copyWith(
         conversationId:
             data['conversation_id'] as String? ?? state.conversationId,
+        liveToolSteps: const [],
       );
       _updatePersonalityMode(data);
+      return;
+    }
+
+    if (eventType == 'tool_call') {
+      _startResponseTimeout();
+      final tool = data['tool'];
+      if (tool is Map) {
+        final step = Map<String, dynamic>.from(tool);
+        step['tool_name'] = step['tool_name'] ?? step['name'] ?? 'tool';
+        step['status'] = 'running';
+        state = state.copyWith(
+          liveToolSteps: [...state.liveToolSteps, step],
+        );
+      }
+      return;
+    }
+
+    if (eventType == 'tool_result') {
+      _startResponseTimeout();
+      final tool = data['tool'];
+      if (tool is Map) {
+        final resultStep = Map<String, dynamic>.from(tool);
+        final targetName =
+            (resultStep['tool_name'] ?? resultStep['name'])?.toString();
+        final updated = List<Map<String, dynamic>>.from(state.liveToolSteps);
+        final runningIndex = updated.lastIndexWhere(
+          (item) =>
+              item['status'] == 'running' &&
+              (item['tool_name'] ?? item['name'])?.toString() == targetName,
+        );
+        if (runningIndex >= 0) {
+          updated[runningIndex] = {...updated[runningIndex], ...resultStep};
+        } else {
+          updated.add(resultStep);
+        }
+        state = state.copyWith(liveToolSteps: updated);
+      }
       return;
     }
 
@@ -769,6 +813,11 @@ class ChatNotifier extends StateNotifier<ChatState> {
     _cancelResponseTimeout();
 
     var finalMessage = ChatMessage.fromWebSocket(data);
+    if (finalMessage.toolCalls.isEmpty && state.liveToolSteps.isNotEmpty) {
+      finalMessage = finalMessage.copyWith(
+        toolCalls: List<Map<String, dynamic>>.from(state.liveToolSteps),
+      );
+    }
     if (_pendingStreamApprovals.isNotEmpty) {
       final merged = <Map<String, dynamic>>[...finalMessage.pendingApprovals];
       final existingIds = merged.map((a) => a['id']?.toString()).toSet();
@@ -798,6 +847,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
       conversationId:
           data['conversation_id'] as String? ?? state.conversationId,
       isLoading: false,
+      liveToolSteps: const [],
     );
 
     // Update personality mode from received message

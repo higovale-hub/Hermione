@@ -141,6 +141,11 @@ window.API = (() => {
         return resp.json();
     }
 
+    async function del(path) {
+        const resp = await request('DELETE', path);
+        return resp.json().catch(() => ({}));
+    }
+
     async function uploadFile(path, formData) {
         const resp = await request('POST', path, formData, { isFormData: true });
         return resp;
@@ -159,6 +164,7 @@ window.API = (() => {
         get,
         post,
         postJson,
+        delete: del,
         uploadFile,
         BASE_URL,
     };

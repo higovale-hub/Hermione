@@ -71,4 +71,22 @@ class ApiConfig {
   static String rejectActionPath(String id) =>
       '/api/v1/actions/approvals/$id/reject';
   static const String actionAuditPath = '/api/v1/actions/audit';
+
+  // Integrations (Google Calendar/Gmail, Telegram) & Proactive Briefing
+  static const String googleStatusPath = '/api/v1/integrations/google/status';
+  static const String googleConnectPath = '/api/v1/integrations/google/connect';
+  static const String googleDisconnectPath =
+      '/api/v1/integrations/google/disconnect';
+
+  static const String telegramStatusPath =
+      '/api/v1/integrations/telegram/status';
+  static const String telegramLinkCodePath =
+      '/api/v1/integrations/telegram/link-code';
+  static const String telegramTestPath = '/api/v1/integrations/telegram/test';
+  static const String telegramDisconnectPath =
+      '/api/v1/integrations/telegram/disconnect';
+
+  static const String morningBriefingPath = '/api/v1/routines/morning-briefing';
+  static const String morningBriefingRunNowPath =
+      '/api/v1/routines/morning-briefing/run-now';
 }

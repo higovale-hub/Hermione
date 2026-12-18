@@ -42,6 +42,10 @@ window.App = (() => {
             Routines.refresh();
         }
 
+        if (view === 'integrations' && window.Integrations) {
+            Integrations.refresh();
+        }
+
         if (view === 'status') {
             refreshStatus();
         }
