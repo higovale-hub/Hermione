@@ -146,14 +146,14 @@ TEMPERATURE_MAP = {
 # Default max_tokens per role
 MAX_TOKENS_MAP = {
     LLMRole.INTENT: 20,
-    LLMRole.CONVERSATION: 500,
+    LLMRole.CONVERSATION: 1500,
     LLMRole.LEARNING: 500,
     LLMRole.MODE_DETECTION: 10,
     LLMRole.ALEXA: 250,
     LLMRole.DEV_TASK: 4000,
-    LLMRole.SEARCH: 700,
+    LLMRole.SEARCH: 1500,
     LLMRole.AUTOMATION: 500,
-    LLMRole.AGENT: 1200,
+    LLMRole.AGENT: 1600,
 }
 
 _PLACEHOLDER_KEYS = {"", "sk-placeholder", "change-me", "your-api-key", "placeholder"}

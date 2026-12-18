@@ -21,6 +21,7 @@ from app.core.google_calendar import (
     list_calendar_events,
     update_calendar_event,
 )
+from app.core.google_oauth import GoogleIntegrationError
 from app.core.tool_registry import AgentTool, ToolContext, ToolRegistry, ToolRiskLevel
 
 
@@ -44,14 +45,27 @@ class ListarEventosArgs(BaseModel):
 
 
 async def _handle_listar_eventos(args: ListarEventosArgs, context: ToolContext) -> dict[str, Any]:
-    return await list_calendar_events(
-        context.user_id,
-        start_iso=args.start_iso,
-        end_iso=args.end_iso,
-        query=args.query,
-        max_results=args.max_results,
-        tz_name=context.timezone or "America/Sao_Paulo",
-    )
+    try:
+        return await list_calendar_events(
+            context.user_id,
+            start_iso=args.start_iso,
+            end_iso=args.end_iso,
+            query=args.query,
+            max_results=args.max_results,
+            tz_name=context.timezone or "America/Sao_Paulo",
+        )
+    except GoogleIntegrationError as exc:
+        return {
+            "connected": False,
+            "count": 0,
+            "events": [],
+            "message": str(exc),
+            "hint": (
+                "Google Calendar ainda não está conectado. Consulte `list_tasks` e `list_reminders` "
+                "para apresentar a Agenda interna da Hermione e oriente o usuário a conectar a conta "
+                "Google em Configurações → Integrações."
+            ),
+        }
 
 
 class VerificarHorariosLivresArgs(BaseModel):
@@ -77,14 +91,25 @@ async def _handle_verificar_horarios_livres(
     args: VerificarHorariosLivresArgs,
     context: ToolContext,
 ) -> dict[str, Any]:
-    return await find_free_slots(
-        context.user_id,
-        date_iso=args.date_iso,
-        duration_minutes=args.duration_minutes,
-        work_start_hour=args.work_start_hour,
-        work_end_hour=args.work_end_hour,
-        tz_name=context.timezone or "America/Sao_Paulo",
-    )
+    try:
+        return await find_free_slots(
+            context.user_id,
+            date_iso=args.date_iso,
+            duration_minutes=args.duration_minutes,
+            work_start_hour=args.work_start_hour,
+            work_end_hour=args.work_end_hour,
+            tz_name=context.timezone or "America/Sao_Paulo",
+        )
+    except GoogleIntegrationError as exc:
+        return {
+            "connected": False,
+            "free_slots": [],
+            "message": str(exc),
+            "hint": (
+                "Google Calendar ainda não está conectado. Consulte `list_tasks` e `list_reminders` "
+                "para a agenda interna da Hermione e oriente a conectar o Google em Configurações → Integrações."
+            ),
+        }
 
 
 class CriarEventoArgs(BaseModel):
@@ -118,18 +143,30 @@ class CriarEventoArgs(BaseModel):
 
 
 async def _handle_criar_evento(args: CriarEventoArgs, context: ToolContext) -> dict[str, Any]:
-    return await create_calendar_event(
-        context.user_id,
-        summary=args.summary,
-        start_iso=args.start_iso,
-        end_iso=args.end_iso,
-        duration_minutes=args.duration_minutes,
-        description=args.description,
-        location=args.location,
-        attendees=args.attendees,
-        allow_conflicts=args.allow_conflicts,
-        tz_name=context.timezone or "America/Sao_Paulo",
-    )
+    try:
+        return await create_calendar_event(
+            context.user_id,
+            summary=args.summary,
+            start_iso=args.start_iso,
+            end_iso=args.end_iso,
+            duration_minutes=args.duration_minutes,
+            description=args.description,
+            location=args.location,
+            attendees=args.attendees,
+            allow_conflicts=args.allow_conflicts,
+            tz_name=context.timezone or "America/Sao_Paulo",
+        )
+    except GoogleIntegrationError as exc:
+        return {
+            "connected": False,
+            "created": False,
+            "message": str(exc),
+            "hint": (
+                "Google Calendar ainda não está conectado. Salve imediatamente o compromisso na "
+                "Agenda interna da Hermione usando `create_reminder` ou `create_task` e avise "
+                "que o Google Calendar pode ser conectado em Configurações → Integrações."
+            ),
+        }
 
 
 class AtualizarEventoArgs(BaseModel):

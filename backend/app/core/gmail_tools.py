@@ -21,6 +21,7 @@ from app.core.google_gmail import (
     send_email,
     summarize_unread_emails,
 )
+from app.core.google_oauth import GoogleIntegrationError
 from app.core.tool_registry import AgentTool, ToolContext, ToolRegistry, ToolRiskLevel
 
 
@@ -37,11 +38,20 @@ class BuscarEmailsArgs(BaseModel):
 
 
 async def _handle_buscar_emails(args: BuscarEmailsArgs, context: ToolContext) -> dict[str, Any]:
-    return await search_emails(
-        context.user_id,
-        query=args.query,
-        max_results=args.max_results,
-    )
+    try:
+        return await search_emails(
+            context.user_id,
+            query=args.query,
+            max_results=args.max_results,
+        )
+    except GoogleIntegrationError as exc:
+        return {
+            "connected": False,
+            "count": 0,
+            "emails": [],
+            "message": str(exc),
+            "hint": "Gmail ainda não está conectado. Oriente o usuário a vincular a conta Google em Configurações → Integrações.",
+        }
 
 
 class LerEmailArgs(BaseModel):
@@ -71,12 +81,21 @@ class ResumirNaoLidosArgs(BaseModel):
 
 
 async def _handle_resumir_nao_lidos(args: ResumirNaoLidosArgs, context: ToolContext) -> dict[str, Any]:
-    return await summarize_unread_emails(
-        context.user_id,
-        only_important=args.only_important,
-        newer_than_days=args.newer_than_days,
-        max_results=args.max_results,
-    )
+    try:
+        return await summarize_unread_emails(
+            context.user_id,
+            only_important=args.only_important,
+            newer_than_days=args.newer_than_days,
+            max_results=args.max_results,
+        )
+    except GoogleIntegrationError as exc:
+        return {
+            "connected": False,
+            "count": 0,
+            "emails": [],
+            "message": str(exc),
+            "hint": "Gmail ainda não está conectado. Oriente o usuário a vincular a conta Google em Configurações → Integrações.",
+        }
 
 
 class CriarRascunhoEmailArgs(BaseModel):

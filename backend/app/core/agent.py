@@ -150,8 +150,9 @@ async def classify_intent_node(state: AgentState) -> AgentState:
         state["intent"] = "conversation"
         return state
 
-    # URLs or explicit self-training requests must ALWAYS run through the conversational ReAct agent
-    # so Hermione can invoke `aprender_url` / `aprender_conteudo` / `consultar_conhecimento`.
+    # URLs, self-training/knowledge requests, and personal-assistant/agentic tool requests
+    # must ALWAYS run through the conversational ReAct agent so Hermione can chain all 39 tools
+    # (aprender_url, web_search + aprender_url, agenda/tarefas/lembretes/notas, Gmail, nutrição, etc.).
     msg_lower_check = user_text.lower()
     if (
         "http://" in msg_lower_check
@@ -167,8 +168,36 @@ async def classify_intent_node(state: AgentState) -> AgentState:
                 "estude essa",
                 "estude esse",
                 "base de conhecimento",
+                "base de dados",
+                "compor sua base",
+                "alimentar sua base",
+                "salvar na base",
                 "leia esse link",
                 "acesse esse link",
+                "minha agenda",
+                "na agenda",
+                "meus compromissos",
+                "compromisso",
+                "horário livre",
+                "horario livre",
+                "minhas tarefas",
+                "criar tarefa",
+                "nova tarefa",
+                "lembrete",
+                "me lembre",
+                "lembre-me",
+                "minhas notas",
+                "lista de compras",
+                "meus e-mails",
+                "meus emails",
+                "meu gmail",
+                "e-mails não lidos",
+                "emails não lidos",
+                "briefing",
+                "o que tenho hoje",
+                "o que tenho amanhã",
+                "o que tenho amanha",
+                "o que tenho essa semana",
             )
         )
     ):
@@ -243,6 +272,29 @@ async def _detect_personality_mode(user_text: str) -> str:
         logger.debug("Mode detection failed, defaulting to nerd: %s", e)
 
     return "nerd"
+
+
+def _build_agent_tools_prompt() -> str:
+    """Build live date-aware agentic instructions for the ReAct tool-calling loop."""
+    from app.core.search import _format_current_date_br
+
+    current_dt = _format_current_date_br()
+    return (
+        f"\n\n[MODO AGENTE COM FERRAMENTAS — DATA ATUAL: {current_dt}]:\n"
+        "Você é uma IA agente conectada ao mundo real com ferramentas ativas:\n"
+        "- Internet em tempo real: `web_search` (Google News + DuckDuckGo Web + Bing News + Wikipedia) e `aprender_url` (lê qualquer página/wiki).\n"
+        "- Base de Conhecimento RAG: `aprender_url`, `aprender_conteudo`, `consultar_conhecimento`, `listar_conhecimentos`, `esquecer_conhecimento`.\n"
+        "- Agenda & Produtividade: `list_tasks`, `create_task`, `complete_task`, `list_reminders`, `create_reminder`, `snooze_or_cancel_reminder`, `save_note_or_list`, `list_notes` (Agenda interna sempre ativa) e `listar_eventos`, `verificar_horarios_livres`, `criar_evento`, `atualizar_evento`, `cancelar_evento` (Google Calendar).\n"
+        "- E-mails (Gmail): `buscar_emails`, `ler_email`, `resumir_nao_lidos`, `criar_rascunho_email`, `enviar_email`.\n"
+        "- Memória pessoal & Briefing: `salvar_memoria`, `buscar_memoria`, `esquecer_memoria`, `gerar_briefing_agora`, `configurar_briefing_matinal`.\n"
+        "- IoT, Nutrição & Sistema: `list_iot_devices`, `read_iot_sensors`, `control_iot_device`, `create_iot_routine`, `search_food_nutrition`, `find_food_substitutions`, `evaluate_meal_nutrition`, `calculate_clinical_anthropometrics`, `get_current_datetime`, `calculate_math`.\n\n"
+        "REGRAS OBRIGATÓRIAS DE EXECUÇÃO:\n"
+        "1. NUNCA diga que seu treinamento terminou em outubro de 2023 ou que você não tem acesso à internet/dados em tempo real! Para notícias, resultados de jogos, cotações, clima, artigos ou qualquer informação atual, chame `web_search` imediatamente.\n"
+        "2. Quando o usuário enviar uma URL/link ou pedir para consumir/estudar/aprender uma página ou wiki, chame `aprender_url` (max_pages=3 para wikis).\n"
+        "3. Quando o usuário pedir para buscar artigos na internet para compor/treinar sua base de dados/conhecimento, chame `web_search` primeiro e depois chame `aprender_url` em 1 ou 2 URLs relevantes retornadas (ou `aprender_conteudo` com síntese estruturada) para salvar de verdade na Base de Conhecimento!\n"
+        "4. Quando o usuário perguntar sobre 'minha agenda', 'compromissos', 'o que tenho hoje/essa semana' ou pedir para agendar algo, SEMPRE consulte `list_tasks` e `list_reminders` (Agenda interna da Hermione) ALÉM de `listar_eventos` (Google Calendar). Se o Google Calendar ainda não estiver conectado, apresente normalmente as tarefas e lembretes internos da Hermione, ofereça agendar via `create_reminder`/`create_task` e avise brevemente que o Google Calendar pode ser conectado em Configurações → Integrações.\n"
+        "5. Quando o usuário compartilhar preferências ou rotinas pessoais, salve com `salvar_memoria`."
+    )
 
 
 async def handle_conversation_node(state: AgentState) -> AgentState:
@@ -345,20 +397,7 @@ async def handle_conversation_node(state: AgentState) -> AgentState:
 
     # When ReAct tools are available, remind Hermione she can chain multiple tools
     if default_tool_registry.list_tools():
-        system_prompt = (
-            system_prompt
-            + "\n\n[MODO AGENTE COM FERRAMENTAS]: Você possui ferramentas reais disponíveis "
-            "(acesso e aprendizado de URLs/wikis via aprender_url, Base de Conhecimento RAG "
-            "via aprender_conteudo/consultar_conhecimento/listar_conhecimentos, Google Calendar/agenda, "
-            "Gmail/e-mails, tarefas, lembretes, notas/listas de compras, memória pessoal de longo prazo, "
-            "briefing matinal, busca na web, data/hora, calculadora, dispositivos/sensores/rotinas IoT "
-            "e tabelas nutricionais TACO/TBCA + IMC/TMB). "
-            "IMPORTANTE: NUNCA diga que não consegue acessar links externos! Quando o usuário enviar uma "
-            "URL/link ou pedir para consumir, ler, estudar ou aprender uma página/wiki, chame "
-            "imediatamente `aprender_url` (use max_pages=3 para wikis/homepages), salve na sua Base de "
-            "Conhecimento e apresente um resumo objetivo do que aprendeu. Quando compartilhar preferências "
-            "ou rotinas pessoais, salve com `salvar_memoria`."
-        )
+        system_prompt = system_prompt + _build_agent_tools_prompt()
 
     # Build LLM messages starting with personality system prompt
     llm_messages = [SystemMessage(content=system_prompt)]
@@ -965,17 +1004,7 @@ async def _build_conversation_prompt_messages(
         system_prompt = system_prompt + knowledge_ctx
 
     if default_tool_registry.list_tools():
-        system_prompt = (
-            system_prompt
-            + "\n\n[MODO AGENTE COM FERRAMENTAS]: Você possui ferramentas reais disponíveis "
-            "(leitura e aprendizado de URLs/wikis via aprender_url, Base de Conhecimento RAG "
-            "via aprender_conteudo/consultar_conhecimento/listar_conhecimentos, Google Calendar/agenda, "
-            "Gmail/e-mails, tarefas, lembretes, notas/listas, memória pessoal, briefing matinal, busca web, "
-            "IoT e nutrição TACO/TBCA). "
-            "IMPORTANTE: NUNCA diga que não consegue acessar links externos! Quando o usuário enviar uma "
-            "URL ou pedir para consumir/estudar/aprender uma página ou wiki, chame imediatamente "
-            "`aprender_url` (max_pages=3 para wikis) para ler, salvar permanentemente e resumir o conteúdo."
-        )
+        system_prompt = system_prompt + _build_agent_tools_prompt()
 
     llm_messages: list[Any] = [SystemMessage(content=system_prompt)]
     for msg in state.get("context", {}).get("messages", []):
@@ -1080,11 +1109,64 @@ async def process_message_stream(
             }
             return
 
+    tool_calls_payload: list[dict[str, Any]] = []
+
     if intent == "search":
-        mode = "scientist"
+        import time as _time
+        from app.core.search import _clean_search_query
+
+        mode = "mixed" if "flamengo" in message.lower() else "scientist"
         state["personality_mode"] = mode
+
+        yield {
+            "type": "start",
+            "conversation_id": conversation_id,
+            "intent": intent,
+            "personality_mode": mode,
+        }
+
+        cleaned_q = _clean_search_query(message)
+        search_call_id = f"search_{int(_time.time() * 1000)}"
+        yield {
+            "type": "tool_call",
+            "tool": {
+                "id": search_call_id,
+                "name": "web_search",
+                "display_name": "Pesquisar na internet",
+                "arguments": {"query": cleaned_q},
+                "risk_level": "read",
+            },
+            "conversation_id": conversation_id,
+            "intent": intent,
+            "personality_mode": mode,
+        }
+
+        t0 = _time.perf_counter()
         results = await web_search(message)
+        dur_ms = int((_time.perf_counter() - t0) * 1000)
         state["context"]["last_search_results"] = [r.model_dump() for r in results]
+        search_tool_event = {
+            "id": search_call_id,
+            "name": "web_search",
+            "display_name": "Pesquisar na internet",
+            "arguments": {"query": cleaned_q},
+            "status": "success" if results else "error",
+            "result": f"{len(results)} resultado(s) encontrado(s) na web.",
+            "duration_ms": dur_ms,
+            "risk_level": "read",
+        }
+        tool_calls_payload = [search_tool_event]
+        state["tool_calls"] = tool_calls_payload
+        state["context"]["tool_calls"] = tool_calls_payload
+
+        yield {
+            "type": "tool_result",
+            "tool": search_tool_event,
+            "conversation_id": conversation_id,
+            "intent": intent,
+            "personality_mode": mode,
+        }
+
         llm_messages = build_search_messages(message, results)
         role = LLMRole.SEARCH
     else:
@@ -1093,14 +1175,12 @@ async def process_message_stream(
         llm_messages = await _build_conversation_prompt_messages(state, message, mode)
         role = LLMRole.CONVERSATION
 
-    yield {
-        "type": "start",
-        "conversation_id": conversation_id,
-        "intent": intent,
-        "personality_mode": mode,
-    }
-
-    tool_calls_payload: list[dict[str, Any]] = []
+        yield {
+            "type": "start",
+            "conversation_id": conversation_id,
+            "intent": intent,
+            "personality_mode": mode,
+        }
 
     # Use ReAct tool-calling loop with real-time tool_call/tool_result WS events
     # for conversational turns whenever tools are registered and supported by the LLM.
