@@ -5,6 +5,7 @@ from app.models.conversation import Conversation
 from app.models.device import Device
 from app.models.integration import UserIntegration
 from app.models.learned_fact import LearnedFact
+from app.models.memory import UserMemory
 from app.models.message import Message
 from app.models.notification import NotificationPreference, PushToken
 from app.models.person import Person
@@ -29,5 +30,6 @@ __all__ = [
     "Routine",
     "User",
     "UserIntegration",
+    "UserMemory",
     "UserRole",
 ]

@@ -59,4 +59,8 @@ class ApiConfig {
   static const String notesPath = '/api/v1/notes';
   static String notePath(String id) => '/api/v1/notes/$id';
   static String noteItemsPath(String id) => '/api/v1/notes/$id/items';
+
+  // Long-term personal memories
+  static const String memoriesPath = '/api/v1/memories';
+  static String memoryPath(String id) => '/api/v1/memories/$id';
 }

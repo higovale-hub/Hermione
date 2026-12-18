@@ -7,6 +7,7 @@ import 'package:Hermione_app/screens/chat_screen.dart';
 import 'package:Hermione_app/screens/devices_screen.dart';
 import 'package:Hermione_app/screens/routines_screen.dart';
 import 'package:Hermione_app/screens/history_screen.dart';
+import 'package:Hermione_app/screens/memories_screen.dart';
 
 /// Main home screen with Material 3 NavigationBar (4 tabs).
 /// Uses IndexedStack for instant tab switching with AnimatedSwitcher
@@ -54,6 +55,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         ),
         centerTitle: true,
         actions: [
+          IconButton(
+            key: const Key('open_memories_button'),
+            icon: const Icon(Icons.psychology_outlined),
+            tooltip: 'Memória da Hermione',
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const MemoriesScreen()),
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.logout),
             tooltip: 'Sair',

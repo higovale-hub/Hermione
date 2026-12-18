@@ -305,17 +305,23 @@ async def handle_conversation_node(state: AgentState) -> AgentState:
     if nutrition_ctx:
         system_prompt = system_prompt + nutrition_ctx
 
+    # Automatic Personal RAG: inject relevant long-term memories for this user
+    from app.core.memory_service import retrieve_memory_context_for_prompt
+    memory_ctx = await retrieve_memory_context_for_prompt(state.get("user_id"), user_text)
+    if memory_ctx:
+        system_prompt = system_prompt + memory_ctx
+
     # When ReAct tools are available, remind Hermione she can chain multiple tools
     if default_tool_registry.list_tools():
         system_prompt = (
             system_prompt
             + "\n\n[MODO AGENTE COM FERRAMENTAS]: Você possui ferramentas reais disponíveis "
             "(Google Calendar/agenda, Gmail/e-mails, tarefas, lembretes, notas/listas de compras, "
-            "busca na web, data/hora, calculadora, dispositivos/sensores/rotinas IoT e tabelas "
-            "nutricionais TACO/TBCA + IMC/TMB). Quando o usuário pedir para marcar/consultar "
-            "compromissos, resumir/responder e-mails, anotar, lembrar, organizar tarefas ou "
-            "precisar de dados reais/múltiplas ações em sequência, chame as ferramentas necessárias "
-            "e combine os resultados antes de responder em português brasileiro."
+            "memória pessoal de longo prazo, briefing matinal, busca na web, data/hora, calculadora, "
+            "dispositivos/sensores/rotinas IoT e tabelas nutricionais TACO/TBCA + IMC/TMB). "
+            "Quando o usuário compartilhar preferências, rotinas ou fatos duradouros, salve na "
+            "memória com salvar_memoria; quando pedir ações ou dados reais, chame as ferramentas "
+            "necessárias e combine os resultados antes de responder em português brasileiro."
         )
 
     # Build LLM messages starting with personality system prompt
@@ -832,6 +838,11 @@ async def _build_conversation_prompt_messages(
     nutrition_ctx = retrieve_nutrition_context(user_text)
     if nutrition_ctx:
         system_prompt = system_prompt + nutrition_ctx
+
+    from app.core.memory_service import retrieve_memory_context_for_prompt
+    memory_ctx = await retrieve_memory_context_for_prompt(state.get("user_id"), user_text)
+    if memory_ctx:
+        system_prompt = system_prompt + memory_ctx
 
     llm_messages: list[Any] = [SystemMessage(content=system_prompt)]
     for msg in state.get("context", {}).get("messages", []):
