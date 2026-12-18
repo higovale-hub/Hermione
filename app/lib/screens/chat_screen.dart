@@ -19,6 +19,7 @@ import '../providers/voice_provider.dart';
 import '../services/websocket_service.dart' show WebSocketConnectionState;
 import '../theme/hermione_theme.dart';
 import '../widgets/hermione_avatar.dart';
+import '../widgets/markdown_message_text.dart';
 
 /// Chat screen with centered max-width layout (880px), Hermione Empty State,
 /// floating auto-expanding composer, real-time tool chips, and approval cards.
@@ -1442,9 +1443,9 @@ class _MessageBubble extends StatelessWidget {
                       padding: const EdgeInsets.only(bottom: 8),
                       child: AgentToolStepsBar(toolSteps: message.toolCalls),
                     ),
-                  Text(
-                    message.content,
-                    style: const TextStyle(
+                  MarkdownMessageText(
+                    content: message.content,
+                    baseStyle: const TextStyle(
                       color: HermioneColors.textPrimary,
                       fontSize: 15,
                       height: 1.45,
@@ -1463,15 +1464,22 @@ class _MessageBubble extends StatelessWidget {
                         ),
                       ),
                   ],
-                  const SizedBox(height: 4),
-                  Text(
-                    _formatTimestamp(message.timestamp),
-                    style: TextStyle(
-                      color: isUser
-                          ? HermioneColors.accentPrimary.withOpacity(0.75)
-                          : HermioneColors.textSecondary,
-                      fontSize: 11,
-                    ),
+                  const SizedBox(height: 6),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        _formatTimestamp(message.timestamp),
+                        style: TextStyle(
+                          color: isUser
+                              ? HermioneColors.accentPrimary.withOpacity(0.75)
+                              : HermioneColors.textSecondary,
+                          fontSize: 11,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      _CopyMessageButton(textToCopy: message.content),
+                    ],
                   ),
                 ],
               ),
@@ -1488,6 +1496,74 @@ class _MessageBubble extends StatelessWidget {
     final hour = timestamp.hour.toString().padLeft(2, '0');
     final minute = timestamp.minute.toString().padLeft(2, '0');
     return '$hour:$minute';
+  }
+}
+
+/// Compact copy-to-clipboard button displayed in each chat bubble footer.
+class _CopyMessageButton extends StatefulWidget {
+  const _CopyMessageButton({required this.textToCopy});
+
+  final String textToCopy;
+
+  @override
+  State<_CopyMessageButton> createState() => _CopyMessageButtonState();
+}
+
+class _CopyMessageButtonState extends State<_CopyMessageButton> {
+  bool _copied = false;
+  Timer? _resetTimer;
+
+  @override
+  void dispose() {
+    _resetTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.textToCopy));
+    if (!mounted) return;
+    setState(() => _copied = true);
+    _resetTimer?.cancel();
+    _resetTimer = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: _copied ? 'Copiado!' : 'Copiar mensagem',
+      child: InkWell(
+        key: const Key('copy_message_button'),
+        onTap: _copy,
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                _copied ? Icons.check_rounded : Icons.copy_rounded,
+                size: 13,
+                color: _copied
+                    ? HermioneColors.accentPrimary
+                    : HermioneColors.textSecondary,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                _copied ? 'Copiado' : 'Copiar',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: _copied
+                      ? HermioneColors.accentPrimary
+                      : HermioneColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
