@@ -294,14 +294,37 @@ async def fetch_webpage_content(
             final_url = str(resp.url)
             if resp.status_code < 400:
                 ctype = (resp.headers.get("content-type") or "").lower()
-                raw_text = resp.text[:MAX_FETCH_BYTES]
-                if "text/plain" in ctype or "text/markdown" in ctype:
-                    text = raw_text.strip()
-                    links = _extract_markdown_links(text, final_url)
+                is_pdf = (
+                    "application/pdf" in ctype
+                    or final_url.lower().split("?")[0].endswith(".pdf")
+                    or resp.content[:5] == b"%PDF-"
+                )
+                if is_pdf:
+                    try:
+                        import io
+                        from pypdf import PdfReader
+
+                        reader = PdfReader(io.BytesIO(resp.content[: 8 * 1024 * 1024]))
+                        pdf_pages: list[str] = []
+                        for page in reader.pages[:40]:
+                            page_txt = (page.extract_text() or "").strip()
+                            if page_txt:
+                                pdf_pages.append(page_txt)
+                        text = "\n\n".join(pdf_pages).strip()
+                        if reader.metadata and getattr(reader.metadata, "title", None):
+                            title = str(reader.metadata.title).strip()
+                    except Exception as pdf_exc:
+                        logger.debug("PDF extraction failed for %s: %s", final_url, pdf_exc)
+                        text = ""
                 else:
-                    parser = _CleanHTMLParser(final_url)
-                    parser.feed(raw_text)
-                    title, text, links = parser.finalize()
+                    raw_text = resp.text[:MAX_FETCH_BYTES]
+                    if "text/plain" in ctype or "text/markdown" in ctype:
+                        text = raw_text.strip()
+                        links = _extract_markdown_links(text, final_url)
+                    else:
+                        parser = _CleanHTMLParser(final_url)
+                        parser.feed(raw_text)
+                        title, text, links = parser.finalize()
         except Exception as exc:
             logger.debug("Direct HTTP fetch failed for %s: %s", safe_url, exc)
 
@@ -316,6 +339,10 @@ async def fetch_webpage_content(
                     text = j_text
                     if j_links:
                         links = j_links
+
+        # Strip NUL bytes (PostgreSQL UTF-8 rejects 0x00)
+        text = text.replace("\x00", "")
+        title = title.replace("\x00", "")
 
         if not text.strip():
             raise ValueError(
@@ -347,7 +374,8 @@ def split_into_chunks(
     max_chunks: int = MAX_CHUNKS_PER_SOURCE,
 ) -> list[dict[str, str]]:
     """Split text into heading-aware overlapping chunks suitable for hybrid RAG."""
-    cleaned_lines = [line.strip() for line in (text or "").splitlines() if line.strip()]
+    sanitized = (text or "").replace("\x00", "")
+    cleaned_lines = [line.strip() for line in sanitized.splitlines() if line.strip()]
     if not cleaned_lines:
         return []
 
