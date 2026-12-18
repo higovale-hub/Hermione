@@ -222,17 +222,23 @@ async def health_check():
         services["mqtt"] = "down"
         overall_healthy = False
 
-    # Check Ollama LLM (non-critical — degraded but not unhealthy)
+    # Check active LLM providers (non-critical — degraded but not unhealthy)
     try:
-        from app.core.llm_provider import get_active_provider, check_ollama_health, LLMProvider
+        from app.core.llm_provider import (
+            get_active_provider,
+            get_configured_providers,
+            check_ollama_health,
+            LLMProvider,
+        )
         provider = get_active_provider()
+        configured = [p.value for p in get_configured_providers()]
         if provider == LLMProvider.OLLAMA:
             ollama_ok = await check_ollama_health()
             services["ollama"] = "up" if ollama_ok else "down"
-        elif provider == LLMProvider.OPENAI:
-            services["llm"] = "openai"
+        elif configured:
+            services["llm"] = "+".join(configured)
         else:
-            services["llm"] = "mock"
+            services["llm"] = provider.value
     except Exception:
         services["llm"] = "unknown"
 

@@ -110,14 +110,15 @@ OPENAI_REASONING_EFFORT_MAP: dict[LLMRole, str] = {
 }
 
 # Gemini 4 tier assignment per LLMRole:
-# - hydrogen (gemini-4-hydrogen): Search synthesis, deep fallback, main conversation fallback
-# - helium   (gemini-4-helium):   Fast multimodal vision (images/PDFs/spreadsheets), ReAct/fast fallback
+# - helium   (gemini-4-helium):   Fast multimodal vision (~1.7s), live web search synthesis (~2.3s),
+#                                 and low-latency interactive/ReAct fallback
+# - hydrogen (gemini-4-hydrogen): Heavy deep-reasoning Gemini 4 fallback for DEV_TASK & DEEP_ANALYSIS
 GEMINI_TIER_MAP: dict[LLMRole, str] = {
-    LLMRole.SEARCH: "hydrogen",
     LLMRole.DEEP_ANALYSIS: "hydrogen",
     LLMRole.DEV_TASK: "hydrogen",
-    LLMRole.CONVERSATION: "hydrogen",
+    LLMRole.SEARCH: "helium",
     LLMRole.VISION: "helium",
+    LLMRole.CONVERSATION: "helium",
     LLMRole.AGENT: "helium",
     LLMRole.LEARNING: "helium",
     LLMRole.INTENT: "helium",
@@ -563,18 +564,21 @@ def _create_gemini_llm(
     temperature: float | None = None,
     max_tokens: int | None = None,
 ) -> BaseChatModel:
-    """Create a task-routed ChatGoogleGenerativeAI instance (Gemini 4 Hydrogen / Helium)."""
+    """Create a task-routed ChatGoogleGenerativeAI instance (Gemini 4 Helium / Hydrogen)."""
     from langchain_google_genai import ChatGoogleGenerativeAI
 
     model = resolve_gemini_model(role)
     temp = TEMPERATURE_MAP[role] if temperature is None else temperature
     tokens = MAX_TOKENS_MAP[role] if max_tokens is None else max_tokens
+    req_timeout = 35 if role in (LLMRole.DEV_TASK, LLMRole.DEEP_ANALYSIS) else 18
 
     return ChatGoogleGenerativeAI(
         model=model,
         temperature=temp,
         google_api_key=settings.gemini_api_key,
         max_output_tokens=max(tokens, 256),
+        transport="rest",
+        timeout=req_timeout,
         max_retries=1,
     )
 

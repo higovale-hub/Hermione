@@ -146,9 +146,11 @@ class TestDynamicConversationEscalationAndTextExtraction:
 class TestHybridGPT6AndGemini4Routing:
     def test_gemini_model_routing_table_uses_hydrogen_and_helium(self):
         table = get_gemini_model_routing_table()
-        assert table["search"] == "gemini-4-hydrogen"
         assert table["deep_analysis"] == "gemini-4-hydrogen"
+        assert table["dev_task"] == "gemini-4-hydrogen"
+        assert table["search"] == "gemini-4-helium"
         assert table["vision"] == "gemini-4-helium"
+        assert table["conversation"] == "gemini-4-helium"
         assert table["agent"] == "gemini-4-helium"
         assert table["intent"] == "gemini-4-helium"
 
