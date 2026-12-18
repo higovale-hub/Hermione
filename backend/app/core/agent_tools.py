@@ -649,7 +649,9 @@ def register_builtin_domain_tools(registry: ToolRegistry) -> ToolRegistry:
 
     from app.core.productivity_tools import register_productivity_tools
     from app.core.calendar_tools import register_calendar_tools
+    from app.core.gmail_tools import register_gmail_tools
 
     register_productivity_tools(registry)
     register_calendar_tools(registry)
+    register_gmail_tools(registry)
     return registry

@@ -10,12 +10,13 @@ from fastapi.responses import HTMLResponse
 
 from app.core.auth import get_current_user
 from app.core.google_oauth import (
-    GOOGLE_CALENDAR_SCOPES,
+    GOOGLE_WORKSPACE_SCOPES,
     GoogleIntegrationError,
     build_google_authorize_url,
     disconnect_google_integration,
     exchange_code_for_tokens,
     get_google_integration_status,
+    resolve_google_scopes,
     save_google_tokens,
     verify_oauth_state,
 )
@@ -33,12 +34,20 @@ async def google_status(current_user: User = Depends(get_current_user)):
 
 
 @router.get("/google/connect")
-async def google_connect(current_user: User = Depends(get_current_user)):
-    """Gera a URL de autorização OAuth 2.0 do Google para conectar a conta do usuário."""
+async def google_connect(
+    services: str = Query(
+        default="calendar,gmail",
+        description="Serviços Google separados por vírgula: 'calendar', 'gmail' ou 'calendar,gmail'.",
+    ),
+    current_user: User = Depends(get_current_user),
+):
+    """Gera a URL de autorização OAuth 2.0 do Google (Calendar e/ou Gmail)."""
+    requested_services = [s.strip() for s in services.split(",") if s.strip()]
+    scopes = resolve_google_scopes(requested_services)
     try:
         authorize_url = build_google_authorize_url(
             str(current_user.id),
-            scopes=GOOGLE_CALENDAR_SCOPES,
+            scopes=scopes,
         )
     except GoogleIntegrationError as exc:
         raise HTTPException(
@@ -49,7 +58,8 @@ async def google_connect(current_user: User = Depends(get_current_user)):
     return {
         "provider": "google",
         "authorize_url": authorize_url,
-        "scopes": GOOGLE_CALENDAR_SCOPES,
+        "scopes": scopes,
+        "services": requested_services or ["calendar", "gmail"],
     }
 
 
@@ -80,7 +90,7 @@ async def google_callback(
     try:
         state_payload = verify_oauth_state(state)
         user_id = str(state_payload["sub"])
-        requested_scopes = state_payload.get("scopes") or GOOGLE_CALENDAR_SCOPES
+        requested_scopes = state_payload.get("scopes") or GOOGLE_WORKSPACE_SCOPES
 
         token_data = await exchange_code_for_tokens(code)
         access_token = token_data.get("access_token")
@@ -108,11 +118,16 @@ async def google_callback(
         ) from exc
 
     account = html.escape(token_data.get("account_email") or "sua conta Google")
+    has_cal = any("calendar" in s for s in granted_scopes)
+    has_gmail = any("gmail" in s for s in granted_scopes)
+    services_label = " + ".join(
+        part for part, enabled in (("Google Calendar", has_cal), ("Gmail", has_gmail)) if enabled
+    ) or "Google"
     return HTMLResponse(
         status_code=200,
         content=(
             "<!doctype html><html lang='pt-BR'><body style='font-family:sans-serif;background:#121220;color:#eee;padding:48px;text-align:center'>"
-            "<h2 style='color:#2dd4bf'>Google Calendar conectado!</h2>"
+            f"<h2 style='color:#2dd4bf'>{services_label} conectado!</h2>"
             f"<p>A conta <strong>{account}</strong> foi vinculada à Hermione com tokens criptografados.</p>"
             "<p>Pode fechar esta aba e voltar para o app da Hermione.</p></body></html>"
         ),

@@ -34,6 +34,35 @@ GOOGLE_CALENDAR_SCOPES = [
     "email",
 ]
 
+GOOGLE_GMAIL_SCOPES = [
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/gmail.compose",
+    "https://www.googleapis.com/auth/gmail.send",
+]
+
+GOOGLE_WORKSPACE_SCOPES = [
+    "https://www.googleapis.com/auth/calendar",
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/gmail.compose",
+    "https://www.googleapis.com/auth/gmail.send",
+    "openid",
+    "email",
+]
+
+
+def resolve_google_scopes(services: list[str] | None = None) -> list[str]:
+    """Build deduplicated Google OAuth scopes for requested services ('calendar', 'gmail')."""
+    if not services:
+        return list(GOOGLE_WORKSPACE_SCOPES)
+    normalized = {s.strip().lower() for s in services if s.strip()}
+    scopes: list[str] = ["openid", "email"]
+    if "calendar" in normalized:
+        scopes.append("https://www.googleapis.com/auth/calendar")
+    if "gmail" in normalized:
+        scopes.extend(GOOGLE_GMAIL_SCOPES)
+    # Deduplicate preserving order
+    return list(dict.fromkeys(scopes))
+
 
 class GoogleIntegrationError(Exception):
     """Raised when Google OAuth or token retrieval cannot proceed."""
@@ -127,7 +156,7 @@ def build_google_authorize_url(
             "Google OAuth não configurado no servidor (defina GOOGLE_CLIENT_ID e GOOGLE_CLIENT_SECRET)."
         )
 
-    requested_scopes = list(scopes or GOOGLE_CALENDAR_SCOPES)
+    requested_scopes = list(scopes or GOOGLE_WORKSPACE_SCOPES)
     state = create_oauth_state(user_id, requested_scopes)
     params = {
         "client_id": settings.google_client_id,
@@ -343,12 +372,17 @@ async def get_google_integration_status(user_id: str) -> dict[str, Any]:
         and integration.is_active
         and integration.access_token_encrypted
     )
+    granted = list(integration.scopes or []) if connected else []
+    calendar_enabled = any("calendar" in s for s in granted)
+    gmail_enabled = any("gmail" in s for s in granted)
     return {
         "provider": "google",
         "oauth_configured": is_google_oauth_configured(),
         "connected": connected,
         "account_email": integration.account_email if connected else None,
-        "scopes": list(integration.scopes or []) if connected else [],
+        "scopes": granted,
+        "calendar_enabled": calendar_enabled,
+        "gmail_enabled": gmail_enabled,
         "expires_at": (
             integration.token_expires_at.isoformat()
             if connected and integration.token_expires_at
