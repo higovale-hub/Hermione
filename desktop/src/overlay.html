@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hermione Mascote</title>
+  <link rel="stylesheet" href="./overlay.css">
+</head>
+<body>
+  <div id="stage" class="stage">
+    <!-- Compact floating status + quick command bubble (RF-13) -->
+    <div id="bubble" class="bubble hidden" role="dialog" aria-label="Status da Hermione">
+      <div class="bubble-header">
+        <span id="bubble-state-pill" class="state-pill">Ociosa</span>
+        <button id="bubble-close" class="bubble-close" title="Fechar">✕</button>
+      </div>
+      <p id="bubble-text" class="bubble-text">Clique duas vezes em mim para abrir a Hermione!</p>
+      <form id="quick-form" class="quick-form">
+        <input
+          id="quick-input"
+          type="text"
+          placeholder="Comando rápido..."
+          autocomplete="off"
+          maxlength="500"
+        />
+        <button type="submit" title="Enviar">↑</button>
+      </form>
+    </div>
+
+    <!-- Transparent character hitbox container -->
+    <div id="mascot-wrap" class="mascot-wrap anim-breathe" title="Clique: status · Duplo clique: abrir · Botão direito: menu">
+      <div class="halo"></div>
+      <img id="sprite-a" class="sprite active" alt="Hermione" draggable="false" />
+      <img id="sprite-b" class="sprite" alt="" draggable="false" />
+      <span id="zzz-badge" class="zzz hidden">Zzz</span>
+    </div>
+  </div>
+  <script src="./overlay.js"></script>
+</body>
+</html>

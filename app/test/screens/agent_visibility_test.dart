@@ -171,12 +171,14 @@ void main() {
     expect(fake.generatedTelegramCode, isTrue);
     expect(find.text('/vincular HRM-9021'), findsOneWidget);
 
-    await tester.drag(find.byType(ListView), const Offset(0, -650));
+    await tester.drag(find.byType(ListView), const Offset(0, -600));
     await tester.pumpAndSettle();
     expect(find.text('Base de Conhecimento (0)'), findsOneWidget);
-    await tester.drag(find.byType(ListView), const Offset(0, -450));
+    await tester.drag(find.byType(ListView), const Offset(0, -260));
     await tester.pumpAndSettle();
     expect(find.text('Memória da Hermione'), findsOneWidget);
+    await tester.drag(find.byType(ListView), const Offset(0, -700));
+    await tester.pumpAndSettle();
     expect(find.text('Auditoria de Ações do Agente'), findsOneWidget);
     expect(find.text('Listar eventos do Google Calendar'), findsOneWidget);
   });

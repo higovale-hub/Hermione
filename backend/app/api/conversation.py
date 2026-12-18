@@ -38,6 +38,7 @@ class MessageResponse(BaseModel):
     conversation_id: str
     intent: str | None = None
     personality_mode: str | None = None
+    mood: str = "neutral"
     tool_calls: list[dict] = Field(default_factory=list)
     pending_approvals: list[dict] = Field(default_factory=list)
 
@@ -132,6 +133,7 @@ async def send_message(
         conversation_id=agent_response.conversation_id,
         intent=agent_response.intent,
         personality_mode=agent_response.personality_mode,
+        mood=agent_response.mood,
         tool_calls=agent_response.tool_calls,
         pending_approvals=agent_response.pending_approvals,
     )
@@ -368,6 +370,7 @@ async def websocket_conversation(websocket: WebSocket):
                 "conversation_id": agent_response.conversation_id,
                 "intent": agent_response.intent,
                 "personality_mode": agent_response.personality_mode,
+                "mood": agent_response.mood,
                 "tool_calls": agent_response.tool_calls,
                 "pending_approvals": agent_response.pending_approvals,
             }

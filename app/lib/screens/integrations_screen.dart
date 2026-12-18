@@ -2,8 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:Hermione_app/providers/agent_state_provider.dart';
+import 'package:Hermione_app/providers/auth_provider.dart';
 import 'package:Hermione_app/providers/integrations_provider.dart';
 import 'package:Hermione_app/screens/memories_screen.dart';
+import 'package:Hermione_app/theme/hermione_theme.dart';
 
 /// Configurações → Integrações & Visibilidade do Agente:
 /// Google Workspace (Calendar + Gmail), Telegram, Briefing Matinal,
@@ -114,8 +117,12 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
                   _buildKnowledgeBaseCard(state),
                   const SizedBox(height: 12),
                   _buildMemoryCard(state),
+                  const SizedBox(height: 12),
+                  _buildDesktopMascotCard(),
                   const SizedBox(height: 16),
                   _buildAuditSection(state),
+                  const SizedBox(height: 20),
+                  _buildAccountLogoutCard(),
                 ],
               ),
             ),
@@ -558,6 +565,141 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
           Navigator.of(context).push(
             MaterialPageRoute(builder: (_) => const MemoriesScreen()),
           );
+        },
+      ),
+    );
+  }
+
+  Widget _buildDesktopMascotCard() {
+    final agentState = ref.watch(agentStateProvider);
+    final s = agentState.settings;
+    final notifier = ref.read(agentStateProvider.notifier);
+
+    return Card(
+      key: const Key('settings_mascot_card'),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.auto_awesome, color: HermioneColors.accentPrimary),
+                SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Mascote Desktop (Windows) & Composer',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              'Controle o comportamento da Hermione flutuante ao minimizar no Windows e o limite de texto do composer.',
+              style: TextStyle(fontSize: 12, color: HermioneColors.textSecondary),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Modo Mascote ao minimizar'),
+              subtitle: const Text('Envia o app para a bandeja e exibe a Hermione'),
+              value: s.mascotOnMinimize,
+              onChanged: (v) => notifier.updateSettings(s.copyWith(mascotOnMinimize: v)),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Ocultar/pausar em tela cheia'),
+              subtitle: const Text('Evita distrações em jogos ou vídeos fullscreen'),
+              value: s.hideInFullscreen,
+              onChanged: (v) => notifier.updateSettings(s.copyWith(hideInFullscreen: v)),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Fixar sempre no topo'),
+              value: s.alwaysOnTop,
+              onChanged: (v) => notifier.updateSettings(s.copyWith(alwaysOnTop: v)),
+            ),
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('Pausar animações (movimento reduzido)'),
+              value: s.pauseAnimations,
+              onChanged: (v) => notifier.updateSettings(s.copyWith(pauseAnimations: v)),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Tamanho do mascote',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                ),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'P', label: Text('P')),
+                    ButtonSegment(value: 'M', label: Text('M')),
+                    ButtonSegment(value: 'G', label: Text('G')),
+                  ],
+                  selected: {s.scale},
+                  onSelectionChanged: (sel) =>
+                      notifier.updateSettings(s.copyWith(scale: sel.first)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                const Expanded(
+                  child: Text(
+                    'Limite do composer (chars)',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                ),
+                DropdownButton<int>(
+                  value: const [8000, 12000, 16000].contains(s.composerMaxChars)
+                      ? s.composerMaxChars
+                      : 12000,
+                  dropdownColor: HermioneColors.bgCard,
+                  items: const [
+                    DropdownMenuItem(value: 8000, child: Text('8.000')),
+                    DropdownMenuItem(value: 12000, child: Text('12.000')),
+                    DropdownMenuItem(value: 16000, child: Text('16.000')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) {
+                      notifier.updateSettings(s.copyWith(composerMaxChars: val));
+                    }
+                  },
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAccountLogoutCard() {
+    return Card(
+      key: const Key('settings_logout_card'),
+      child: ListTile(
+        leading: const Icon(Icons.logout_rounded, color: Colors.redAccent),
+        title: const Text(
+          'Sair da conta',
+          style: TextStyle(
+            color: Colors.redAccent,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        subtitle: const Text(
+          'Encerrar sessão atual neste dispositivo',
+          style: TextStyle(fontSize: 12, color: HermioneColors.textSecondary),
+        ),
+        onTap: () async {
+          await ref.read(authProvider.notifier).logout();
+          if (mounted) {
+            Navigator.of(context).popUntil((route) => route.isFirst);
+          }
         },
       ),
     );

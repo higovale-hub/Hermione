@@ -1,0 +1,81 @@
+{
+  "defaultState": "idle",
+  "transitionMs": 200,
+  "states": {
+    "idle": {
+      "asset": "idle.webp",
+      "fallback": "idle.png",
+      "loop": true,
+      "priority": 10,
+      "label": "Ociosa",
+      "animation": "breathe"
+    },
+    "typing": {
+      "asset": "typing.webp",
+      "fallback": "typing.png",
+      "loop": true,
+      "priority": 80,
+      "label": "Teclando",
+      "animation": "type"
+    },
+    "speaking": {
+      "asset": "speaking.webp",
+      "fallback": "speaking.png",
+      "loop": true,
+      "priority": 90,
+      "label": "Falando",
+      "animation": "speak"
+    },
+    "thinking": {
+      "asset": "thinking.webp",
+      "fallback": "thinking.png",
+      "loop": true,
+      "priority": 70,
+      "label": "Pensando",
+      "animation": "think"
+    },
+    "happy": {
+      "asset": "happy.webp",
+      "fallback": "happy.png",
+      "loop": false,
+      "durationMs": 4000,
+      "priority": 60,
+      "label": "Feliz",
+      "animation": "bounce"
+    },
+    "sad": {
+      "asset": "sad.webp",
+      "fallback": "thinking.png",
+      "loop": false,
+      "durationMs": 5000,
+      "priority": 60,
+      "label": "Triste",
+      "animation": "droop"
+    },
+    "angry": {
+      "asset": "angry.webp",
+      "fallback": "angry.png",
+      "loop": false,
+      "durationMs": 4000,
+      "priority": 85,
+      "label": "Com raiva",
+      "animation": "shake"
+    },
+    "sleeping": {
+      "asset": "sleeping.webp",
+      "fallback": "sleeping.png",
+      "loop": true,
+      "priority": 20,
+      "label": "Dormindo",
+      "animation": "sleep"
+    },
+    "dragging": {
+      "asset": "dragging.webp",
+      "fallback": "idle.png",
+      "loop": true,
+      "priority": 100,
+      "label": "Arrastando",
+      "animation": "tilt"
+    }
+  }
+}

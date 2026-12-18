@@ -1,0 +1,13 @@
+{
+  "name": "hermione-desktop",
+  "version": "1.0.0",
+  "description": "Hermione Windows Desktop Shell — System Tray & Transparent Floating Mascot Overlay",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test tests/state-machine.test.js"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0"
+  }
+}

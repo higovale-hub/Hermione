@@ -44,7 +44,7 @@ void main() {
             ),
           ),
         );
-        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 100));
 
         final attachRect =
             tester.getRect(find.byKey(const Key('composer_attach_button')));

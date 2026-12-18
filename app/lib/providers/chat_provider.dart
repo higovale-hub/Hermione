@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 
 import '../models/chat_message.dart';
+import '../providers/agent_state_provider.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_config.dart';
+import '../services/desktop_bridge.dart';
 import '../services/websocket_service.dart';
 
 /// Provider for the WebSocket service instance.
@@ -161,8 +163,8 @@ const int _messagesPerPage = 50;
 /// Response timeout duration in seconds.
 const int _responseTimeoutSeconds = 30;
 
-/// Maximum message length in characters.
-const int _maxMessageLength = 2000;
+/// Default maximum message length in characters (configurable 8,000–16,000, RF-08).
+const int _defaultMaxMessageLength = 12000;
 
 /// Manages chat messages, switching between WebSocket and HTTP communication.
 ///
@@ -193,11 +195,57 @@ class ChatNotifier extends StateNotifier<ChatState> {
 
   /// Validates whether a message text is acceptable for sending.
   ///
-  /// Returns true if text.trim() has between 1 and 2000 characters.
-  /// Validates: Requirements 2.1, 2.2
-  bool isValidMessage(String text) {
+  /// Returns true if text.trim() has between 1 and configurable max chars (default 12,000).
+  bool isValidMessage(String text, {int? maxLength}) {
     final trimmed = text.trim();
-    return trimmed.isNotEmpty && trimmed.length <= _maxMessageLength;
+    final limit = maxLength ?? _currentMaxChars();
+    return trimmed.isNotEmpty && trimmed.length <= limit;
+  }
+
+  int _currentMaxChars() {
+    try {
+      return _ref.read(agentStateProvider).settings.composerMaxChars;
+    } catch (_) {
+      return _defaultMaxMessageLength;
+    }
+  }
+
+  /// Manually switches Hermione's personality mode from the unified header dropdown
+  /// or desktop tray/overlay context menu.
+  void setPersonalityMode(String mode) {
+    if (mode != 'nerd' && mode != 'scientist' && mode != 'mixed') return;
+    state = state.copyWith(personalityMode: mode);
+    DesktopBridge.setPersonalityMode(mode);
+  }
+
+  void _notifyAgentState(
+    String nextState, {
+    String? mood,
+    String source = 'agent',
+    String bubbleText = '',
+    bool force = false,
+  }) {
+    try {
+      _ref.read(agentStateProvider.notifier).transition(
+            nextState,
+            mood: mood,
+            source: source,
+            bubbleText: bubbleText,
+            force: force,
+          );
+    } catch (_) {}
+  }
+
+  void _applyResponseMood(Map<String, dynamic> data, String content) {
+    try {
+      final preview = content.length > 110
+          ? '${content.substring(0, 110)}...'
+          : content;
+      _ref.read(agentStateProvider.notifier).applyMoodFromResponse(
+            data['mood'] as String?,
+            bubbleText: preview,
+          );
+    } catch (_) {}
   }
 
   /// Connects to WebSocket with the given JWT token.
@@ -234,6 +282,12 @@ class ChatNotifier extends StateNotifier<ChatState> {
       messages: updatedMessages,
       isLoading: true,
       error: null,
+    );
+    _notifyAgentState(
+      'thinking',
+      source: 'user',
+      bubbleText: 'Pensando na melhor resposta...',
+      force: true,
     );
 
     // Enforce message limit after adding user message
@@ -496,6 +550,13 @@ class ChatNotifier extends StateNotifier<ChatState> {
             isLoading: false,
             error: 'Timeout: sem resposta',
           );
+          _notifyAgentState(
+            'sad',
+            mood: 'sad',
+            source: 'timeout',
+            bubbleText: 'Ops, demorou demais para responder.',
+            force: true,
+          );
         }
       },
     );
@@ -558,16 +619,31 @@ class ChatNotifier extends StateNotifier<ChatState> {
 
       // Update personality mode from HTTP response
       _updatePersonalityMode(data);
+      _applyResponseMood(data, assistantMessage.content);
       _enforceMessageLimit();
     } on DioException catch (e) {
       state = state.copyWith(
         isLoading: false,
         error: _extractDioError(e),
       );
+      _notifyAgentState(
+        'sad',
+        mood: 'sad',
+        source: 'error',
+        bubbleText: 'Erro de conexão com o servidor.',
+        force: true,
+      );
     } catch (e) {
       state = state.copyWith(
         isLoading: false,
         error: 'Erro inesperado: $e',
+      );
+      _notifyAgentState(
+        'sad',
+        mood: 'sad',
+        source: 'error',
+        bubbleText: 'Algo inesperado aconteceu.',
+        force: true,
       );
     }
   }
@@ -724,6 +800,13 @@ class ChatNotifier extends StateNotifier<ChatState> {
         final step = Map<String, dynamic>.from(tool);
         step['tool_name'] = step['tool_name'] ?? step['name'] ?? 'tool';
         step['status'] = 'running';
+        final label = (step['display_name'] ?? step['tool_name']).toString();
+        _notifyAgentState(
+          'typing',
+          source: 'tool',
+          bubbleText: '$label...',
+          force: true,
+        );
         state = state.copyWith(
           liveToolSteps: [...state.liveToolSteps, step],
         );
@@ -766,6 +849,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
     if (eventType == 'chunk') {
       // Reset response timeout while chunks are actively flowing
       _startResponseTimeout();
+      _notifyAgentState('typing', source: 'stream');
       final delta = data['delta'] as String? ?? '';
       if (delta.isEmpty) return;
 
@@ -852,6 +936,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
 
     // Update personality mode from received message
     _updatePersonalityMode(data);
+    _applyResponseMood(data, finalMessage.content);
 
     // Enforce message limit
     _enforceMessageLimit();

@@ -672,8 +672,70 @@ class AgentResponse(BaseModel):
     conversation_id: str
     intent: str
     personality_mode: str | None = None
+    mood: str = "neutral"
     tool_calls: list[dict[str, Any]] = Field(default_factory=list)
     pending_approvals: list[dict[str, Any]] = Field(default_factory=list)
+
+
+def infer_response_mood(
+    content: str,
+    *,
+    tool_calls: list[dict[str, Any]] | None = None,
+    pending_approvals: list[dict[str, Any]] | None = None,
+) -> str:
+    """Infer an optional emotional `mood` tag (neutral|happy|sad|angry|thinking)
+    for Hermione's avatar and Windows desktop mascot (RF-12)."""
+    if pending_approvals:
+        return "thinking"
+
+    calls = tool_calls or []
+    error_count = sum(1 for c in calls if c.get("status") in ("error", "failed"))
+    if error_count >= 2:
+        return "angry"
+    if error_count == 1:
+        return "sad"
+
+    lower = (content or "").lower()
+    if any(
+        kw in lower
+        for kw in (
+            "falha crítica",
+            "erro crítico",
+            "bloqueado por segurança",
+            "sem conexão com o broker",
+        )
+    ):
+        return "angry"
+    if any(
+        kw in lower
+        for kw in (
+            "desculpe, não consegui",
+            "não consegui",
+            "estou com dificuldades",
+            "está offline",
+            "não encontrei o dispositivo",
+            "falhou",
+            "cancelada",
+        )
+    ):
+        return "sad"
+    if any(
+        kw in lower
+        for kw in (
+            "pronto!",
+            "criado com sucesso",
+            "salvo",
+            "agendado",
+            "concluído",
+            "confirmada",
+            "parabéns",
+            "sucesso",
+            "✅",
+            "🎉",
+        )
+    ):
+        return "happy"
+    return "neutral"
 
 
 # --- Routing function ---
@@ -839,11 +901,18 @@ async def process_message(
         or []
     )
 
+    inferred_mood = infer_response_mood(
+        response_content,
+        tool_calls=tool_calls,
+        pending_approvals=pending_approvals,
+    )
+
     return AgentResponse(
         content=response_content,
         conversation_id=conversation_id,
         intent=intent,
         personality_mode=personality_mode,
+        mood=inferred_mood,
         tool_calls=tool_calls,
         pending_approvals=pending_approvals,
     )
@@ -1130,6 +1199,11 @@ async def process_message_stream(
                     "conversation_id": conversation_id,
                     "intent": intent,
                     "personality_mode": mode,
+                    "mood": infer_response_mood(
+                        full_response,
+                        tool_calls=tool_calls_payload,
+                        pending_approvals=approvals_payload,
+                    ),
                     "tool_calls": tool_calls_payload,
                     "pending_approvals": approvals_payload,
                 }
@@ -1171,5 +1245,6 @@ async def process_message_stream(
         "conversation_id": conversation_id,
         "intent": intent,
         "personality_mode": mode,
+        "mood": infer_response_mood(full_response, tool_calls=tool_calls_payload),
         "tool_calls": tool_calls_payload,
     }

@@ -3,32 +3,48 @@ import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_picker/image_picker.dart';
 
 import '../helpers/personality_mode_helper.dart';
 import '../models/chat_message.dart';
+import '../providers/agent_state_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/chat_provider.dart';
+import '../providers/device_provider.dart';
+import '../providers/productivity_provider.dart';
+import '../providers/routine_provider.dart';
 import '../providers/voice_provider.dart';
 import '../services/websocket_service.dart' show WebSocketConnectionState;
 import '../theme/hermione_theme.dart';
+import '../widgets/hermione_avatar.dart';
 
-/// Chat screen with message list, text input, voice controls,
-/// personality mode indicator, and connection state indicators.
-///
-/// Validates: Requirements 2.1, 2.2, 2.4, 2.5, 2.8, 3.1, 3.4, 3.5,
-///            4.1, 4.2, 4.3, 4.4, 4.5, 9.2, 11.1, 11.6
+/// Chat screen with centered max-width layout (880px), Hermione Empty State,
+/// floating auto-expanding composer, real-time tool chips, and approval cards.
 class ChatScreen extends ConsumerStatefulWidget {
-  const ChatScreen({super.key});
+  const ChatScreen({
+    super.key,
+    this.embeddedInShell = false,
+    this.onNavigateTab,
+  });
+
+  /// When embedded inside HomeScreen, omits the inner AppBar (RF-04 unified header).
+  final bool embeddedInShell;
+
+  /// Optional tab navigation callback for Empty State context mini-cards.
+  final void Function(int tabIndex)? onNavigateTab;
 
   @override
   ConsumerState<ChatScreen> createState() => _ChatScreenState();
 }
 
 class _ChatScreenState extends ConsumerState<ChatScreen> {
+  static const double _maxCenterWidth = 880.0;
+
   final _textController = TextEditingController();
   final _scrollController = ScrollController();
+  final _inputFocusNode = FocusNode();
 
   /// Flag to track if the current message flow was initiated by voice.
   /// When true, the assistant response will be synthesized and played as audio.
@@ -36,6 +52,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
 
   /// Tracks the character count for the input field.
   int _charCount = 0;
+
+  /// Whether the composer TextField currently has focus (drives `#4FD1B8` border).
+  bool _isInputFocused = false;
 
   /// Timestamp when long press started on mic button.
   DateTime? _micPressStart;
@@ -52,15 +71,24 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   void initState() {
     super.initState();
     _textController.addListener(_onTextChanged);
+    _inputFocusNode.addListener(_onFocusChanged);
   }
 
   @override
   void dispose() {
     _textController.removeListener(_onTextChanged);
+    _inputFocusNode.removeListener(_onFocusChanged);
     _textController.dispose();
     _scrollController.dispose();
+    _inputFocusNode.dispose();
     _holdTimer?.cancel();
     super.dispose();
+  }
+
+  void _onFocusChanged() {
+    if (mounted) {
+      setState(() => _isInputFocused = _inputFocusNode.hasFocus);
+    }
   }
 
   void _onTextChanged() {
@@ -69,13 +97,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     });
   }
 
+  int get _maxChars => ref.read(agentStateProvider).settings.composerMaxChars;
+
   /// Whether the current text input or attachment is valid for sending.
   bool get _isMessageValid {
     final text = _textController.text.trim();
+    final limit = _maxChars;
     if (_pendingAttachment != null) {
-      return text.length <= 2000;
+      return text.length <= limit;
     }
-    return text.isNotEmpty && text.length <= 2000;
+    return text.isNotEmpty && text.length <= limit;
   }
 
   void _sendMessage() {
@@ -357,50 +388,54 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
         chatState.retryQueue != null && chatState.retryQueue!.hasPending;
 
     return Scaffold(
-      appBar: AppBar(
-        title: AnimatedSwitcher(
-          duration: const Duration(milliseconds: 300),
-          child: Container(
-            key: ValueKey(chatState.personalityMode),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-            decoration: BoxDecoration(
-              color: HermioneColors.accentSecondary.withOpacity(0.14),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: HermioneColors.accentSecondary.withOpacity(0.45),
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  modeDisplay.emoji,
-                  style: const TextStyle(fontSize: 16),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  modeDisplay.text,
-                  style: const TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: HermioneColors.accentSecondary,
+      backgroundColor: HermioneColors.bgCanvas,
+      appBar: widget.embeddedInShell
+          ? null
+          : AppBar(
+              title: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 300),
+                child: Container(
+                  key: ValueKey(chatState.personalityMode),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: HermioneColors.accentSecondary.withOpacity(0.14),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: HermioneColors.accentSecondary.withOpacity(0.45),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        modeDisplay.emoji,
+                        style: const TextStyle(fontSize: 16),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        modeDisplay.text,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: HermioneColors.accentSecondary,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+              ),
+              centerTitle: true,
+              actions: [
+                if (isWsError)
+                  IconButton(
+                    onPressed: _reconnectWebSocket,
+                    icon: const Icon(Icons.refresh),
+                    tooltip: 'Reconectar',
+                    color: Colors.orange,
+                  ),
               ],
             ),
-          ),
-        ),
-        centerTitle: true,
-        actions: [
-          if (isWsError)
-            IconButton(
-              onPressed: _reconnectWebSocket,
-              icon: const Icon(Icons.refresh),
-              tooltip: 'Reconectar',
-              color: Colors.orange,
-            ),
-        ],
-      ),
       body: Column(
         children: [
           // Connection slow indicator (latency > 5s, pending messages)
@@ -477,348 +512,633 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               onStop: () => ref.read(voiceProvider.notifier).stopPlayback(),
             ),
 
-          // Message list
+          // Message list — centered with maxWidth 880px for desktop/ultrawide (RF-03)
           Expanded(
-            child: chatState.messages.isEmpty
-                ? _buildEmptyState()
-                : ListView.builder(
-                    controller: _scrollController,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 12,
-                    ),
-                    itemCount: chatState.messages.length,
-                    itemBuilder: (context, index) {
-                      return _MessageBubble(
-                        message: chatState.messages[index],
-                        resolvingApprovalIds: chatState.resolvingApprovalIds,
-                        onApprovalDecision: (approvalId, approve) {
-                          ref
-                              .read(chatProvider.notifier)
-                              .decideApproval(approvalId, approve: approve);
+            child: Center(
+              child: ConstrainedBox(
+                key: const Key('chat_centered_container'),
+                constraints: const BoxConstraints(maxWidth: _maxCenterWidth),
+                child: chatState.messages.isEmpty
+                    ? _buildEmptyState(chatState.personalityMode)
+                    : ListView.builder(
+                        controller: _scrollController,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 16,
+                        ),
+                        itemCount: chatState.messages.length,
+                        itemBuilder: (context, index) {
+                          return _MessageBubble(
+                            message: chatState.messages[index],
+                            resolvingApprovalIds:
+                                chatState.resolvingApprovalIds,
+                            onApprovalDecision: (approvalId, approve) {
+                              ref
+                                  .read(chatProvider.notifier)
+                                  .decideApproval(approvalId, approve: approve);
+                            },
+                          );
                         },
-                      );
-                    },
-                  ),
+                      ),
+              ),
+            ),
           ),
 
           // Live agent tool steps while streaming a response
           if (chatState.liveToolSteps.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
-              child: AgentToolStepsBar(
-                toolSteps: chatState.liveToolSteps,
-                isLive: true,
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: _maxCenterWidth),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
+                  child: AgentToolStepsBar(
+                    toolSteps: chatState.liveToolSteps,
+                    isLive: true,
+                  ),
+                ),
               ),
             ),
 
           // Typing indicator while waiting for assistant response
-          // Validates: Requirements 2.4
           if (chatState.isLoading)
-            const Padding(
-              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: _TypingIndicator(),
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: _maxCenterWidth),
+                child: const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  child: _TypingIndicator(),
+                ),
+              ),
             ),
 
-          // Input area with text field, mic button, and send button
-          _buildInputArea(context, chatState.isLoading, voiceState),
+          // Floating card composer (RF-03, RF-07, RF-08)
+          _buildInputArea(
+            context,
+            chatState.isLoading,
+            voiceState,
+            chatState.personalityMode,
+            showQuickPrompts: chatState.messages.isEmpty,
+          ),
         ],
       ),
     );
   }
 
-  /// Empty state shown when no messages have been sent yet.
-  Widget _buildEmptyState() {
-    return Center(
+  List<String> _quickPromptsForMode(String mode) {
+    switch (mode) {
+      case 'scientist':
+        return const [
+          'Resuma meus compromissos e prioridades de hoje',
+          'Calcule meu IMC e TMB com base nos meus dados',
+          'Pesquise artigos recentes sobre nutrição esportiva',
+          'Verifique meus e-mails não lidos importantes',
+        ];
+      case 'mixed':
+        return const [
+          'Me dê meu briefing matinal agora',
+          'Quais tarefas pendentes tenho hoje?',
+          'Verifique o status dos meus dispositivos IoT',
+          'Sugira um plano equilibrado para a semana',
+        ];
+      case 'nerd':
+      default:
+        return const [
+          'O que tenho na agenda hoje?',
+          'Quais e-mails importantes chegaram?',
+          'Ligue ou verifique meus dispositivos da casa',
+          'Me conte uma curiosidade geek ou do Mengão',
+        ];
+    }
+  }
+
+  String _dynamicGreeting() {
+    final hour = DateTime.now().hour;
+    if (hour < 12) return 'Bom dia! Eu sou a Hermione.';
+    if (hour < 18) return 'Boa tarde! Eu sou a Hermione.';
+    return 'Boa noite! Eu sou a Hermione.';
+  }
+
+  /// RF-06 (T06) — Empty State with dynamic Hermione character avatar,
+  /// dynamic greeting, and 4 horizontal live mini-cards.
+  Widget _buildEmptyState(String personalityMode) {
+    final prodState = ref.watch(productivityProvider);
+    final deviceState = ref.watch(deviceProvider);
+    final routineState = ref.watch(routineProvider);
+
+    final pendingTasks = prodState.tasks.where((t) => !t.isDone).length;
+    final pendingReminders =
+        prodState.reminders.where((r) => r.status == 'pending').length;
+    final onlineDevices =
+        deviceState.devices.where((d) => d.status == 'online').length;
+    final activeRoutines =
+        routineState.routines.where((r) => r.isActive).length;
+
+    return SingleChildScrollView(
+      key: const Key('hermione_empty_state'),
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 28),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            Icons.chat_bubble_outline,
-            size: 64,
-            color: Colors.grey.shade600,
+          const HermioneAvatar(
+            key: Key('empty_state_hermione_avatar'),
+            size: 148,
+            showHalo: true,
+            showStatePill: true,
           ),
           const SizedBox(height: 16),
           Text(
-            'Olá! Eu sou a Hermione.',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w500,
-              color: Colors.grey.shade400,
+            _dynamicGreeting(),
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 22,
+              fontWeight: FontWeight.w700,
+              color: HermioneColors.textPrimary,
+              letterSpacing: -0.3,
             ),
           ),
-          const SizedBox(height: 8),
-          Text(
-            'Como posso te ajudar?',
-            style: TextStyle(fontSize: 14, color: Colors.grey.shade500),
+          const SizedBox(height: 6),
+          const Text(
+            'Como posso acelerar o seu dia agora?',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 14,
+              color: HermioneColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 24),
+          // 4 horizontal context mini-cards (Agenda, Dispositivos, Rotinas, Pendências)
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            alignment: WrapAlignment.center,
+            children: [
+              _EmptyMiniCard(
+                key: const Key('empty_card_agenda'),
+                icon: Icons.event_note_rounded,
+                title: 'Agenda',
+                subtitle: pendingReminders > 0
+                    ? '$pendingReminders lembretes ativos'
+                    : 'Consultar compromissos',
+                onTap: () => widget.onNavigateTab != null
+                    ? widget.onNavigateTab!(1)
+                    : ref.read(chatProvider.notifier).sendMessage(
+                          'Quais são meus compromissos e lembretes de hoje?',
+                        ),
+              ),
+              _EmptyMiniCard(
+                key: const Key('empty_card_devices'),
+                icon: Icons.devices_rounded,
+                title: 'Dispositivos',
+                subtitle: deviceState.devices.isNotEmpty
+                    ? '$onlineDevices/${deviceState.devices.length} online'
+                    : 'Casa inteligente',
+                onTap: () => widget.onNavigateTab != null
+                    ? widget.onNavigateTab!(2)
+                    : ref
+                        .read(chatProvider.notifier)
+                        .sendMessage('Liste meus dispositivos IoT'),
+              ),
+              _EmptyMiniCard(
+                key: const Key('empty_card_routines'),
+                icon: Icons.schedule_rounded,
+                title: 'Rotinas',
+                subtitle: activeRoutines > 0
+                    ? '$activeRoutines rotinas ativas'
+                    : 'Briefing e automações',
+                onTap: () => widget.onNavigateTab != null
+                    ? widget.onNavigateTab!(3)
+                    : ref
+                        .read(chatProvider.notifier)
+                        .sendMessage('Gere meu briefing matinal agora'),
+              ),
+              _EmptyMiniCard(
+                key: const Key('empty_card_pending'),
+                icon: Icons.checklist_rounded,
+                title: 'Pendências',
+                subtitle: pendingTasks > 0
+                    ? '$pendingTasks tarefas abertas'
+                    : 'Tudo sob controle',
+                onTap: () => widget.onNavigateTab != null
+                    ? widget.onNavigateTab!(1)
+                    : ref
+                        .read(chatProvider.notifier)
+                        .sendMessage('Liste minhas tarefas pendentes'),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
-  /// Bottom input area with microphone, text field, char counter, and send.
-  /// Validates: Requirements 2.1, 2.2, 3.1
+  /// RF-07 & RF-08 (T05) — Floating card composer (`border-radius: 16px`),
+  /// auto-expanding (1–7 lines), `#4FD1B8` focus ring, configurable 8k–16k limit,
+  /// conditional counter (>= 75%), Enter sends / Shift+Enter newline, shortcut hint.
   Widget _buildInputArea(
-      BuildContext context, bool isLoading, VoiceState voiceState) {
+    BuildContext context,
+    bool isLoading,
+    VoiceState voiceState,
+    String personalityMode, {
+    bool showQuickPrompts = false,
+  }) {
     final isRecording = voiceState.isRecording;
-    final isOverLimit = _charCount > 2000;
+    final maxChars = ref.watch(agentStateProvider).settings.composerMaxChars;
+    final showCounter = _charCount >= (maxChars * 0.75).round();
+    final isOverLimit = _charCount > maxChars;
+    final quickPrompts = _quickPromptsForMode(personalityMode);
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: const BoxDecoration(
-        color: HermioneColors.bgSurface,
-        border: Border(
-          top: BorderSide(color: HermioneColors.borderSubtle, width: 1),
-        ),
-      ),
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 12),
+      color: HermioneColors.bgCanvas,
       child: SafeArea(
         top: false,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (_pendingAttachment != null)
-              Container(
-                margin: const EdgeInsets.only(bottom: 8),
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: HermioneColors.bgCard,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: HermioneColors.borderSubtle),
-                ),
-                child: Row(
-                  children: [
-                    if (_pendingAttachment!.attachmentType == 'image')
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(6),
-                        child: Image.memory(
-                          _pendingAttachment!.bytes,
-                          width: 40,
-                          height: 40,
-                          fit: BoxFit.cover,
-                        ),
-                      )
-                    else
-                      Icon(
-                        _pendingAttachment!.attachmentType == 'pdf'
-                            ? Icons.picture_as_pdf
-                            : _pendingAttachment!.attachmentType ==
-                                    'spreadsheet'
-                                ? Icons.table_chart
-                                : Icons.insert_drive_file,
-                        color: HermioneColors.accentPrimary,
-                        size: 28,
-                      ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _pendingAttachment!.filename,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                              color: HermioneColors.textPrimary,
-                            ),
-                          ),
-                          Text(
-                            '${(_pendingAttachment!.bytes.length / 1024).toStringAsFixed(1)} KB',
-                            style: const TextStyle(
-                              fontSize: 11,
-                              color: HermioneColors.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      onPressed: () =>
-                          setState(() => _pendingAttachment = null),
-                      icon: const Icon(Icons.close, size: 18),
-                      tooltip: 'Remover anexo',
-                      padding: EdgeInsets.zero,
-                      constraints:
-                          const BoxConstraints(minWidth: 32, minHeight: 32),
-                    ),
-                  ],
-                ),
-              ),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: _maxCenterWidth),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                // File attachment button (PDF, spreadsheets, gallery, text)
-                IconButton(
-                  key: const Key('composer_attach_button'),
-                  onPressed:
-                      (isLoading || isRecording) ? null : _showAttachmentOptions,
-                  icon: const Icon(
-                    Icons.attach_file,
-                    size: 20,
-                    color: HermioneColors.textSecondary,
-                  ),
-                  tooltip: 'Anexar arquivo',
-                  padding: const EdgeInsets.all(8),
-                  constraints:
-                      const BoxConstraints(minWidth: 40, minHeight: 40),
-                ),
-                // Camera direct capture button
-                IconButton(
-                  key: const Key('composer_camera_button'),
-                  onPressed: (isLoading || isRecording)
-                      ? null
-                      : () => _pickImage(ImageSource.camera),
-                  icon: const Icon(
-                    Icons.camera_alt_outlined,
-                    size: 20,
-                    color: HermioneColors.textSecondary,
-                  ),
-                  tooltip: 'Tirar foto',
-                  padding: const EdgeInsets.all(8),
-                  constraints:
-                      const BoxConstraints(minWidth: 40, minHeight: 40),
-                ),
-                const SizedBox(width: 6),
-                // Text input (RF-01: aligned cleanly without clipped overlapping icon)
-                Expanded(
-                  child: TextField(
-                    controller: _textController,
-                    enabled: !isLoading && !isRecording,
-                    maxLines: 4,
-                    minLines: 1,
-                    maxLength: 2000,
-                    style: const TextStyle(
-                      color: HermioneColors.textPrimary,
-                      fontSize: 15,
-                    ),
-                    textCapitalization: TextCapitalization.sentences,
-                    decoration: InputDecoration(
-                      hintText: isRecording
-                          ? 'Gravando áudio...'
-                          : 'Digite uma mensagem...',
-                      hintStyle: const TextStyle(
-                        color: HermioneColors.textSecondary,
-                      ),
-                      counterText: '',
-                      filled: true,
-                      fillColor: HermioneColors.bgCard,
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: const BorderSide(
-                          color: HermioneColors.borderSubtle,
-                          width: 1,
-                        ),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: const BorderSide(
-                          color: HermioneColors.borderSubtle,
-                          width: 1,
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        borderSide: const BorderSide(
-                          color: HermioneColors.accentPrimary,
-                          width: 1.5,
-                        ),
-                      ),
-                    ),
-                    textInputAction: TextInputAction.send,
-                    onSubmitted: (_) => _sendMessage(),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                // Microphone button — press-and-hold >= 500ms, cleanly aligned (RF-01)
-                Tooltip(
-                  message: isRecording
-                      ? 'Solte para enviar áudio'
-                      : 'Segure para gravar áudio',
-                  child: GestureDetector(
-                    key: const Key('composer_mic_button'),
-                    onLongPressStart: (isLoading ||
-                            voiceState.isProcessing ||
-                            voiceState.isPlaying)
-                        ? null
-                        : _onMicLongPressStart,
-                    onLongPressEnd: (isLoading ||
-                            voiceState.isProcessing ||
-                            voiceState.isPlaying)
-                        ? null
-                        : _onMicLongPressEnd,
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: isRecording
-                            ? Colors.red.shade600
-                            : HermioneColors.bgCard,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: isRecording
-                              ? Colors.redAccent
-                              : HermioneColors.borderSubtle,
-                          width: 1,
-                        ),
-                      ),
-                      child: Icon(
-                        isRecording ? Icons.stop : Icons.mic_none,
-                        color: isRecording
-                            ? Colors.white
-                            : HermioneColors.textSecondary,
-                        size: 20,
-                      ),
+                if (showQuickPrompts)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: Wrap(
+                      key: const Key('quick_prompt_chips'),
+                      spacing: 8,
+                      runSpacing: 8,
+                      alignment: WrapAlignment.center,
+                      children: [
+                        for (final prompt in quickPrompts)
+                          ActionChip(
+                            label: Text(
+                              prompt,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: HermioneColors.textPrimary,
+                              ),
+                            ),
+                            backgroundColor: HermioneColors.bgCard,
+                            side: const BorderSide(
+                              color: HermioneColors.borderSubtle,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            onPressed: isLoading
+                                ? null
+                                : () {
+                                    ref
+                                        .read(chatProvider.notifier)
+                                        .sendMessage(prompt);
+                                    _scrollToBottom();
+                                  },
+                          ),
+                      ],
                     ),
                   ),
-                ),
-                const SizedBox(width: 6),
-                // Send button — disabled when message invalid
-                IconButton.filled(
-                  key: const Key('composer_send_button'),
-                  onPressed:
-                      (isLoading || isRecording || !_isMessageValid)
-                          ? null
-                          : _sendMessage,
-                  style: IconButton.styleFrom(
-                    backgroundColor: HermioneColors.accentPrimary,
-                    foregroundColor: const Color(0xFF0A1418),
-                    disabledBackgroundColor: HermioneColors.bgCard,
-                    disabledForegroundColor:
-                        HermioneColors.textSecondary.withOpacity(0.5),
-                    minimumSize: const Size(40, 40),
-                    shape: RoundedRectangleBorder(
+                if (_pendingAttachment != null)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: HermioneColors.bgCard,
                       borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: HermioneColors.borderSubtle),
+                    ),
+                    child: Row(
+                      children: [
+                        if (_pendingAttachment!.attachmentType == 'image')
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: Image.memory(
+                              _pendingAttachment!.bytes,
+                              width: 40,
+                              height: 40,
+                              fit: BoxFit.cover,
+                            ),
+                          )
+                        else
+                          Icon(
+                            _pendingAttachment!.attachmentType == 'pdf'
+                                ? Icons.picture_as_pdf
+                                : _pendingAttachment!.attachmentType ==
+                                        'spreadsheet'
+                                    ? Icons.table_chart
+                                    : Icons.insert_drive_file,
+                            color: HermioneColors.accentPrimary,
+                            size: 28,
+                          ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _pendingAttachment!.filename,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                  color: HermioneColors.textPrimary,
+                                ),
+                              ),
+                              Text(
+                                '${(_pendingAttachment!.bytes.length / 1024).toStringAsFixed(1)} KB',
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  color: HermioneColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: () =>
+                              setState(() => _pendingAttachment = null),
+                          icon: const Icon(Icons.close, size: 18),
+                          tooltip: 'Remover anexo',
+                          padding: EdgeInsets.zero,
+                          constraints:
+                              const BoxConstraints(minWidth: 32, minHeight: 32),
+                        ),
+                      ],
                     ),
                   ),
-                  icon: const Icon(Icons.send_rounded, size: 19),
-                  tooltip: 'Enviar',
+                // Floating card composer (border-radius: 16px, 1px #2C3248, #4FD1B8 on focus)
+                AnimatedContainer(
+                  key: const Key('floating_composer_card'),
+                  duration: const Duration(milliseconds: 160),
+                  padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
+                  decoration: BoxDecoration(
+                    color: HermioneColors.bgCard,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: _isInputFocused
+                          ? HermioneColors.accentPrimary
+                          : HermioneColors.borderSubtle,
+                      width: _isInputFocused ? 1.5 : 1,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: _isInputFocused
+                            ? HermioneColors.accentPrimary.withOpacity(0.12)
+                            : Colors.black.withOpacity(0.24),
+                        blurRadius: _isInputFocused ? 14 : 10,
+                        offset: const Offset(0, 4),
+                      ),
+                    ],
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      // File attachment button inside floating card
+                      IconButton(
+                        key: const Key('composer_attach_button'),
+                        onPressed: (isLoading || isRecording)
+                            ? null
+                            : _showAttachmentOptions,
+                        icon: const Icon(
+                          Icons.attach_file_rounded,
+                          size: 20,
+                          color: HermioneColors.textSecondary,
+                        ),
+                        tooltip: 'Anexar arquivo',
+                        padding: const EdgeInsets.all(8),
+                        constraints:
+                            const BoxConstraints(minWidth: 38, minHeight: 38),
+                      ),
+                      // Camera direct capture button inside floating card
+                      IconButton(
+                        key: const Key('composer_camera_button'),
+                        onPressed: (isLoading || isRecording)
+                            ? null
+                            : () => _pickImage(ImageSource.camera),
+                        icon: const Icon(
+                          Icons.camera_alt_outlined,
+                          size: 20,
+                          color: HermioneColors.textSecondary,
+                        ),
+                        tooltip: 'Tirar foto',
+                        padding: const EdgeInsets.all(8),
+                        constraints:
+                            const BoxConstraints(minWidth: 38, minHeight: 38),
+                      ),
+                      const SizedBox(width: 4),
+                      // Auto-expanding multiline input (1–7 lines) with Enter / Shift+Enter
+                      Expanded(
+                        child: Focus(
+                          onKeyEvent: (node, event) {
+                            if (event is KeyDownEvent &&
+                                event.logicalKey == LogicalKeyboardKey.enter) {
+                              final shiftPressed =
+                                  HardwareKeyboard.instance.isShiftPressed;
+                              if (!shiftPressed) {
+                                if (!isLoading &&
+                                    !isRecording &&
+                                    _isMessageValid) {
+                                  _sendMessage();
+                                }
+                                return KeyEventResult.handled;
+                              }
+                            }
+                            return KeyEventResult.ignored;
+                          },
+                          child: TextField(
+                            key: const Key('composer_text_field'),
+                            focusNode: _inputFocusNode,
+                            controller: _textController,
+                            enabled: !isLoading && !isRecording,
+                            minLines: 1,
+                            maxLines: 7,
+                            maxLength: maxChars,
+                            maxLengthEnforcement: MaxLengthEnforcement.none,
+                            keyboardType: TextInputType.multiline,
+                            textInputAction: TextInputAction.newline,
+                            style: const TextStyle(
+                              color: HermioneColors.textPrimary,
+                              fontSize: 15,
+                              height: 1.4,
+                            ),
+                            textCapitalization: TextCapitalization.sentences,
+                            decoration: InputDecoration(
+                              hintText: isRecording
+                                  ? 'Gravando áudio...'
+                                  : 'Mensagem para a Hermione...',
+                              hintStyle: const TextStyle(
+                                color: HermioneColors.textSecondary,
+                              ),
+                              counterText: '',
+                              filled: false,
+                              isDense: true,
+                              border: InputBorder.none,
+                              enabledBorder: InputBorder.none,
+                              focusedBorder: InputBorder.none,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 10,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      // Microphone button — press-and-hold >= 500ms, aligned inside card
+                      Tooltip(
+                        message: isRecording
+                            ? 'Solte para enviar áudio'
+                            : 'Segure para gravar áudio',
+                        child: GestureDetector(
+                          key: const Key('composer_mic_button'),
+                          onLongPressStart: (isLoading ||
+                                  voiceState.isProcessing ||
+                                  voiceState.isPlaying)
+                              ? null
+                              : _onMicLongPressStart,
+                          onLongPressEnd: (isLoading ||
+                                  voiceState.isProcessing ||
+                                  voiceState.isPlaying)
+                              ? null
+                              : _onMicLongPressEnd,
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            width: 38,
+                            height: 38,
+                            decoration: BoxDecoration(
+                              color: isRecording
+                                  ? Colors.red.shade600
+                                  : Colors.transparent,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: Icon(
+                              isRecording ? Icons.stop : Icons.mic_none_rounded,
+                              color: isRecording
+                                  ? Colors.white
+                                  : HermioneColors.textSecondary,
+                              size: 20,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      // Send button inside floating card
+                      IconButton.filled(
+                        key: const Key('composer_send_button'),
+                        onPressed:
+                            (isLoading || isRecording || !_isMessageValid)
+                                ? null
+                                : _sendMessage,
+                        style: IconButton.styleFrom(
+                          backgroundColor: HermioneColors.accentPrimary,
+                          foregroundColor: const Color(0xFF0A1418),
+                          disabledBackgroundColor:
+                              HermioneColors.borderSubtle.withOpacity(0.5),
+                          disabledForegroundColor:
+                              HermioneColors.textSecondary.withOpacity(0.5),
+                          minimumSize: const Size(38, 38),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        icon: const Icon(Icons.arrow_upward_rounded, size: 20),
+                        tooltip: 'Enviar',
+                      ),
+                    ],
+                  ),
+                ),
+                // Discreet shortcut legend + conditional char counter (>= 75% of maxChars)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6, left: 6, right: 6),
+                  child: Row(
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Enter envia · Shift + Enter quebra linha · / comandos',
+                          key: Key('composer_shortcut_hint'),
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: HermioneColors.textSecondary,
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (showCounter)
+                        Text(
+                          '$_charCount/$maxChars',
+                          key: const Key('composer_char_counter'),
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: isOverLimit
+                                ? Colors.redAccent
+                                : HermioneColors.accentSecondary,
+                          ),
+                        ),
+                    ],
+                  ),
                 ),
               ],
             ),
-            if (_charCount > 1500)
-              Align(
-                alignment: Alignment.centerRight,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 4, right: 4),
-                  child: Text(
-                    '$_charCount/2000',
-                    style: TextStyle(
-                      color: isOverLimit
-                          ? Colors.redAccent
-                          : HermioneColors.textSecondary,
-                      fontSize: 11,
-                    ),
-                  ),
-                ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyMiniCard extends StatelessWidget {
+  const _EmptyMiniCard({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      child: Container(
+        width: 192,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: HermioneColors.bgCard,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: HermioneColors.borderSubtle),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, size: 20, color: HermioneColors.accentPrimary),
+            const SizedBox(height: 10),
+            Text(
+              title,
+              style: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+                color: HermioneColors.textPrimary,
               ),
+            ),
+            const SizedBox(height: 3),
+            Text(
+              subtitle,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 12,
+                color: HermioneColors.textSecondary,
+              ),
+            ),
           ],
         ),
       ),
