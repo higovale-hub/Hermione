@@ -8,6 +8,7 @@ from app.api.auth import router as auth_router
 from app.api.conversation import router as conversation_router
 from app.api.devices import router as devices_router
 from app.api.integrations import router as integrations_router
+from app.api.knowledge import router as knowledge_router
 from app.api.llm_status import router as llm_router
 from app.api.memories import router as memories_router
 from app.api.notifications import router as notifications_router
@@ -26,6 +27,7 @@ router.include_router(auth_router, prefix="/auth", tags=["auth"])
 router.include_router(conversation_router, prefix="/conversation", tags=["conversation"])
 router.include_router(devices_router, prefix="/devices", tags=["devices"])
 router.include_router(integrations_router, prefix="/integrations", tags=["integrations"])
+router.include_router(knowledge_router, prefix="/knowledge", tags=["knowledge"])
 router.include_router(telegram_router, prefix="/integrations/telegram", tags=["telegram"])
 router.include_router(llm_router)
 router.include_router(memories_router, prefix="/memories", tags=["memories"])

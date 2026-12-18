@@ -89,4 +89,9 @@ class ApiConfig {
   static const String morningBriefingPath = '/api/v1/routines/morning-briefing';
   static const String morningBriefingRunNowPath =
       '/api/v1/routines/morning-briefing/run-now';
+
+  // Self-training Knowledge Base (RAG)
+  static const String knowledgePath = '/api/v1/knowledge';
+  static const String knowledgeLearnUrlPath = '/api/v1/knowledge/learn-url';
+  static String knowledgeSourcePath(String id) => '/api/v1/knowledge/$id';
 }

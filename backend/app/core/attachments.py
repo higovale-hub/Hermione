@@ -307,6 +307,33 @@ async def process_message_with_attachment(
     if nutrition_ctx:
         system_prompt += nutrition_ctx
 
+    # Self-training via uploaded documents (PDF, spreadsheets, text):
+    # If user asks Hermione to learn/study/store the uploaded file, index it permanently in Knowledge Base!
+    learned_doc_info: dict[str, Any] | None = None
+    caption_lower = user_caption.lower()
+    if attachment.extracted_text and any(
+        kw in caption_lower
+        for kw in ("aprenda", "estude", "consuma", "treine", "memorize", "salve na base", "base de conhecimento")
+    ):
+        try:
+            from app.core.knowledge_service import ingest_knowledge_text
+
+            learned_doc_info = await ingest_knowledge_text(
+                user_id=user_id,
+                title=attachment.filename,
+                content=attachment.extracted_text,
+                topic=attachment.kind,
+                source_type="document",
+            )
+            system_prompt += (
+                f"\n\n[CONHECIMENTO SALVO AUTOMATICAMENTE]: O conteúdo completo do arquivo "
+                f"'{attachment.filename}' já foi indexado permanentemente na sua Base de Conhecimento "
+                f"({learned_doc_info['chunks_indexed']} trechos). Confirme ao usuário que você aprendeu "
+                "esse material e apresente um resumo organizado dos principais tópicos."
+            )
+        except Exception as exc:
+            logger.debug("Attachment auto-learning skipped: %s", exc)
+
     if is_mock_mode():
         if attachment.kind == "image":
             reply = (

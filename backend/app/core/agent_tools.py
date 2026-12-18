@@ -652,10 +652,12 @@ def register_builtin_domain_tools(registry: ToolRegistry) -> ToolRegistry:
     from app.core.gmail_tools import register_gmail_tools
     from app.core.proactive_tools import register_proactive_tools
     from app.core.memory_tools import register_memory_tools
+    from app.core.knowledge_tools import register_knowledge_tools
 
     register_productivity_tools(registry)
     register_calendar_tools(registry)
     register_gmail_tools(registry)
     register_proactive_tools(registry)
     register_memory_tools(registry)
+    register_knowledge_tools(registry)
     return registry

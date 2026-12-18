@@ -1273,6 +1273,11 @@ class _AgentToolStepsBarState extends State<AgentToolStepsBar> {
     if (category == 'calendar' || name.contains('evento')) return '📅';
     if (category == 'gmail' || name.contains('email')) return '📧';
     if (category == 'memory' || name.contains('memoria')) return '🧠';
+    if (category == 'knowledge' ||
+        name.contains('aprender') ||
+        name.contains('conhecimento')) {
+      return '📚';
+    }
     if (category == 'productivity' ||
         name.contains('task') ||
         name.contains('reminder') ||

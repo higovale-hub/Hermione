@@ -303,6 +303,7 @@ window.Chat = (() => {
         if (cat === 'calendar' || name.includes('evento')) return '📅';
         if (cat === 'gmail' || name.includes('email')) return '📧';
         if (cat === 'memory' || name.includes('memoria')) return '🧠';
+        if (cat === 'knowledge' || name.includes('aprender') || name.includes('conhecimento')) return '📚';
         if (cat === 'productivity' || name.includes('task') || name.includes('reminder') || name.includes('note')) return '✅';
         if (cat === 'iot' || name.includes('iot') || name.includes('device')) return '🏠';
         if (cat === 'nutrition' || name.includes('food') || name.includes('meal')) return '🥗';

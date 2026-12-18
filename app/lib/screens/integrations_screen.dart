@@ -18,6 +18,8 @@ class IntegrationsScreen extends ConsumerStatefulWidget {
 class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
   final _briefingTimeCtrl = TextEditingController(text: '07:30');
   final _briefingCityCtrl = TextEditingController(text: 'Rio de Janeiro');
+  final _learnUrlCtrl = TextEditingController();
+  final _learnTopicCtrl = TextEditingController();
   bool _briefingActive = true;
   bool _syncedBriefingFields = false;
 
@@ -31,6 +33,8 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
   void dispose() {
     _briefingTimeCtrl.dispose();
     _briefingCityCtrl.dispose();
+    _learnUrlCtrl.dispose();
+    _learnTopicCtrl.dispose();
     super.dispose();
   }
 
@@ -106,6 +110,8 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
                   _buildTelegramCard(state),
                   const SizedBox(height: 12),
                   _buildBriefingCard(state),
+                  const SizedBox(height: 12),
+                  _buildKnowledgeBaseCard(state),
                   const SizedBox(height: 12),
                   _buildMemoryCard(state),
                   const SizedBox(height: 16),
@@ -415,6 +421,122 @@ class _IntegrationsScreenState extends ConsumerState<IntegrationsScreen> {
                   style: const TextStyle(fontSize: 12, height: 1.35),
                 ),
               ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildKnowledgeBaseCard(IntegrationsState state) {
+    return Card(
+      key: const Key('integration_knowledge_card'),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.menu_book_outlined, color: Colors.tealAccent),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'Base de Conhecimento (${state.knowledgeSources.length})',
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Ensine sites, wikis (ex.: wiki.bambulab.com) ou envie links/PDFs direto no chat para treinar a Hermione.',
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade400),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              key: const Key('knowledge_url_input'),
+              controller: _learnUrlCtrl,
+              decoration: const InputDecoration(
+                labelText: 'URL da página ou wiki',
+                hintText: 'https://wiki.bambulab.com/pt-br/home',
+                isDense: true,
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    key: const Key('knowledge_topic_input'),
+                    controller: _learnTopicCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Tema (opcional)',
+                      hintText: 'Ex.: Impressão 3D / Bambu Lab',
+                      isDense: true,
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                FilledButton.icon(
+                  key: const Key('knowledge_learn_url_btn'),
+                  onPressed: state.isBusy
+                      ? null
+                      : () async {
+                          final url = _learnUrlCtrl.text.trim();
+                          if (url.isEmpty) return;
+                          await ref
+                              .read(integrationsProvider.notifier)
+                              .learnUrl(
+                                url: url,
+                                topic: _learnTopicCtrl.text.trim(),
+                              );
+                          _learnUrlCtrl.clear();
+                          _learnTopicCtrl.clear();
+                        },
+                  icon: const Icon(Icons.school_outlined, size: 18),
+                  label: const Text('Treinar'),
+                ),
+              ],
+            ),
+            if (state.knowledgeSources.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              for (final src in state.knowledgeSources)
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    src.sourceType == 'url'
+                        ? Icons.public
+                        : Icons.description_outlined,
+                    size: 18,
+                    color: Colors.tealAccent,
+                  ),
+                  title: Text(
+                    src.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+                  ),
+                  subtitle: Text(
+                    '${src.topic} • ${src.chunkCount} trechos',
+                    style: TextStyle(fontSize: 11, color: Colors.grey.shade400),
+                  ),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                    tooltip: 'Esquecer fonte',
+                    onPressed: state.isBusy
+                        ? null
+                        : () => ref
+                            .read(integrationsProvider.notifier)
+                            .deleteKnowledgeSource(src.id),
+                  ),
+                ),
             ],
           ],
         ),

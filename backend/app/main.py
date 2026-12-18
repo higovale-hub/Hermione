@@ -66,6 +66,8 @@ async def lifespan(app: FastAPI):
         UserMemory,
         AgentActionApproval,
         AgentActionLog,
+        KnowledgeSource,
+        KnowledgeChunk,
     )
 
     try:

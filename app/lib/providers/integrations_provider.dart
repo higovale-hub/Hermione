@@ -103,11 +103,41 @@ class ActionAuditItem {
   }
 }
 
+class KnowledgeSourceItem {
+  final String id;
+  final String title;
+  final String topic;
+  final String sourceType;
+  final String? sourceUrl;
+  final int chunkCount;
+
+  const KnowledgeSourceItem({
+    required this.id,
+    required this.title,
+    required this.topic,
+    this.sourceType = 'url',
+    this.sourceUrl,
+    this.chunkCount = 0,
+  });
+
+  factory KnowledgeSourceItem.fromJson(Map<String, dynamic> json) {
+    return KnowledgeSourceItem(
+      id: json['id']?.toString() ?? '',
+      title: json['title']?.toString() ?? 'Fonte',
+      topic: json['topic']?.toString() ?? 'geral',
+      sourceType: json['source_type']?.toString() ?? 'url',
+      sourceUrl: json['source_url']?.toString(),
+      chunkCount: (json['chunk_count'] as num?)?.toInt() ?? 0,
+    );
+  }
+}
+
 class IntegrationsState {
   final GoogleIntegrationInfo google;
   final TelegramIntegrationInfo telegram;
   final MorningBriefingInfo briefing;
   final List<ActionAuditItem> auditLogs;
+  final List<KnowledgeSourceItem> knowledgeSources;
   final int memoriesCount;
   final String? telegramLinkCode;
   final String? googleAuthorizeUrl;
@@ -122,6 +152,7 @@ class IntegrationsState {
     this.telegram = const TelegramIntegrationInfo(),
     this.briefing = const MorningBriefingInfo(),
     this.auditLogs = const [],
+    this.knowledgeSources = const [],
     this.memoriesCount = 0,
     this.telegramLinkCode,
     this.googleAuthorizeUrl,
@@ -137,6 +168,7 @@ class IntegrationsState {
     TelegramIntegrationInfo? telegram,
     MorningBriefingInfo? briefing,
     List<ActionAuditItem>? auditLogs,
+    List<KnowledgeSourceItem>? knowledgeSources,
     int? memoriesCount,
     String? telegramLinkCode,
     String? googleAuthorizeUrl,
@@ -151,6 +183,7 @@ class IntegrationsState {
       telegram: telegram ?? this.telegram,
       briefing: briefing ?? this.briefing,
       auditLogs: auditLogs ?? this.auditLogs,
+      knowledgeSources: knowledgeSources ?? this.knowledgeSources,
       memoriesCount: memoriesCount ?? this.memoriesCount,
       telegramLinkCode: telegramLinkCode ?? this.telegramLinkCode,
       googleAuthorizeUrl: googleAuthorizeUrl ?? this.googleAuthorizeUrl,
@@ -174,6 +207,7 @@ class IntegrationsNotifier extends StateNotifier<IntegrationsState> {
     TelegramIntegrationInfo telegram = state.telegram;
     MorningBriefingInfo briefing = state.briefing;
     List<ActionAuditItem> logs = state.auditLogs;
+    List<KnowledgeSourceItem> knowledge = state.knowledgeSources;
     int memCount = state.memoriesCount;
 
     try {
@@ -194,6 +228,9 @@ class IntegrationsNotifier extends StateNotifier<IntegrationsState> {
         _dio.get(ApiConfig.memoriesPath).catchError((_) => Response(
             requestOptions: RequestOptions(path: ApiConfig.memoriesPath),
             data: const <dynamic>[])),
+        _dio.get(ApiConfig.knowledgePath).catchError((_) => Response(
+            requestOptions: RequestOptions(path: ApiConfig.knowledgePath),
+            data: const {'sources': <dynamic>[]})),
       ]);
 
       if (results[0].data is Map) {
@@ -239,6 +276,15 @@ class IntegrationsNotifier extends StateNotifier<IntegrationsState> {
       if (results[4].data is List) {
         memCount = (results[4].data as List).length;
       }
+      if (results[5].data is Map) {
+        final rawSources = (results[5].data as Map)['sources'];
+        if (rawSources is List) {
+          knowledge = rawSources
+              .whereType<Map>()
+              .map((e) => KnowledgeSourceItem.fromJson(Map<String, dynamic>.from(e)))
+              .toList();
+        }
+      }
 
       if (!mounted) return;
       state = state.copyWith(
@@ -246,6 +292,7 @@ class IntegrationsNotifier extends StateNotifier<IntegrationsState> {
         telegram: telegram,
         briefing: briefing,
         auditLogs: logs,
+        knowledgeSources: knowledge,
         memoriesCount: memCount,
         isLoading: false,
       );
@@ -428,6 +475,62 @@ class IntegrationsNotifier extends StateNotifier<IntegrationsState> {
         error: 'Não foi possível gerar o Briefing agora.',
       );
       return null;
+    }
+  }
+
+  Future<void> learnUrl({
+    required String url,
+    String topic = '',
+    int maxPages = 3,
+  }) async {
+    final trimmed = url.trim();
+    if (trimmed.isEmpty) return;
+    state = state.copyWith(isBusy: true, error: null);
+    try {
+      final resp = await _dio.post(
+        ApiConfig.knowledgeLearnUrlPath,
+        data: {
+          'url': trimmed,
+          if (topic.trim().isNotEmpty) 'topic': topic.trim(),
+          'max_pages': maxPages,
+        },
+        options: Options(receiveTimeout: const Duration(seconds: 60)),
+      );
+      final chunks = (resp.data is Map) ? (resp.data as Map)['chunks_indexed'] : null;
+      if (!mounted) return;
+      state = state.copyWith(
+        isBusy: false,
+        statusMessage: 'Aprendido! ${chunks ?? ""} trechos salvos na Base de Conhecimento.',
+      );
+      await refresh();
+    } on DioException catch (e) {
+      final detail = e.response?.data is Map
+          ? (e.response!.data as Map)['detail']?.toString()
+          : null;
+      if (!mounted) return;
+      state = state.copyWith(
+        isBusy: false,
+        error: detail ?? 'Não foi possível ler essa URL.',
+      );
+    }
+  }
+
+  Future<void> deleteKnowledgeSource(String sourceId) async {
+    state = state.copyWith(isBusy: true, error: null);
+    try {
+      await _dio.delete(ApiConfig.knowledgeSourcePath(sourceId));
+      if (!mounted) return;
+      state = state.copyWith(
+        isBusy: false,
+        statusMessage: 'Fonte removida da Base de Conhecimento.',
+      );
+      await refresh();
+    } catch (_) {
+      if (!mounted) return;
+      state = state.copyWith(
+        isBusy: false,
+        error: 'Erro ao remover fonte de conhecimento.',
+      );
     }
   }
 }

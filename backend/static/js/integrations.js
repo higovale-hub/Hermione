@@ -13,12 +13,13 @@ window.Integrations = (() => {
         if (!container) return;
         container.innerHTML = '<div class="text-gray-400 text-sm">Carregando integrações e auditoria...</div>';
 
-        const [google, telegram, routines, memories, audit] = await Promise.all([
+        const [google, telegram, routines, memories, audit, knowledge] = await Promise.all([
             API.get('/integrations/google/status').catch(() => ({ connected: false })),
             API.get('/integrations/telegram/status').catch(() => ({ connected: false })),
             API.get('/routines/').catch(() => []),
             API.get('/memories').catch(() => []),
             API.get('/actions/audit?limit=20').catch(() => ({ logs: [] })),
+            API.get('/knowledge').catch(() => ({ sources: [] })),
         ]);
 
         let briefingTime = '07:30';
@@ -37,6 +38,7 @@ window.Integrations = (() => {
 
         const logs = (audit && Array.isArray(audit.logs)) ? audit.logs : [];
         const memList = Array.isArray(memories) ? memories : [];
+        const kbList = (knowledge && Array.isArray(knowledge.sources)) ? knowledge.sources : [];
 
         container.innerHTML = `
             <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -121,6 +123,35 @@ window.Integrations = (() => {
                                 </div>
                             `).join('')}
                     </div>
+                </div>
+            </div>
+
+            <!-- Knowledge Base (Self-Training) -->
+            <div class="mt-6 bg-gray-800 border border-gray-700 rounded-xl p-5">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="font-semibold text-white">📚 Base de Conhecimento / Treinamento (${kbList.length})</h3>
+                    <span class="text-xs text-gray-400">URLs, Wikis & Documentos</span>
+                </div>
+                <p class="text-xs text-gray-400 mb-3">Cole qualquer link (ex.: https://wiki.bambulab.com/pt-br/home) ou mande direto no chat para a Hermione consumir e aprender permanentemente.</p>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-2 mb-3">
+                    <input id="int-kb-url" type="url" placeholder="https://wiki.bambulab.com/pt-br/home" class="md:col-span-2 bg-gray-700 border border-gray-600 rounded-lg px-3 py-1.5 text-xs text-white">
+                    <div class="flex gap-2">
+                        <input id="int-kb-topic" type="text" placeholder="Tema (ex: Impressão 3D)" class="flex-1 bg-gray-700 border border-gray-600 rounded-lg px-3 py-1.5 text-xs text-white">
+                        <button onclick="window.Integrations.learnUrl()" class="px-3 py-1.5 rounded-lg bg-hermione-600 hover:bg-hermione-700 text-white text-xs font-medium">Treinar</button>
+                    </div>
+                </div>
+                <div class="space-y-1.5 max-h-48 overflow-y-auto">
+                    ${kbList.length === 0
+                        ? '<p class="text-xs text-gray-500">Nenhuma fonte treinada ainda.</p>'
+                        : kbList.map((src) => `
+                            <div class="flex items-center justify-between gap-2 bg-gray-900/60 rounded-lg px-3 py-2 text-xs">
+                                <div class="min-w-0">
+                                    <div class="text-gray-100 font-medium truncate">${escapeHtml(src.title)}</div>
+                                    <div class="text-[11px] text-gray-400 truncate">${escapeHtml(src.topic)} • ${src.chunk_count || 0} trechos${src.source_url ? ' • ' + escapeHtml(src.source_url) : ''}</div>
+                                </div>
+                                <button onclick="window.Integrations.deleteKnowledge('${escapeHtml(src.id)}')" class="text-red-400 hover:text-red-300 flex-shrink-0" title="Esquecer">✕</button>
+                            </div>
+                        `).join('')}
                 </div>
             </div>
 
@@ -259,6 +290,38 @@ window.Integrations = (() => {
         }
     }
 
+    async function learnUrl() {
+        const urlEl = document.getElementById('int-kb-url');
+        const topicEl = document.getElementById('int-kb-topic');
+        const url = (urlEl && urlEl.value || '').trim();
+        const topic = (topicEl && topicEl.value || '').trim();
+        if (!url) return;
+        App.toast('Lendo página e treinando a Hermione...', 'info');
+        try {
+            const resp = await API.postJson('/knowledge/learn-url', {
+                url,
+                topic: topic || undefined,
+                max_pages: 3,
+            });
+            if (urlEl) urlEl.value = '';
+            if (topicEl) topicEl.value = '';
+            App.toast(`Aprendido! ${resp.chunks_indexed || 0} trechos salvos.`, 'success');
+            refresh();
+        } catch {
+            App.toast('Não foi possível consumir essa URL.', 'error');
+        }
+    }
+
+    async function deleteKnowledge(id) {
+        try {
+            await API.delete(`/knowledge/${encodeURIComponent(id)}`);
+            App.toast('Fonte removida da Base de Conhecimento.', 'info');
+            refresh();
+        } catch {
+            App.toast('Erro ao remover fonte.', 'error');
+        }
+    }
+
     return {
         refresh,
         connectGoogle,
@@ -270,5 +333,7 @@ window.Integrations = (() => {
         runBriefingNow,
         addMemory,
         deleteMemory,
+        learnUrl,
+        deleteKnowledge,
     };
 })();

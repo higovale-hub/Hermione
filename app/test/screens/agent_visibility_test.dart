@@ -171,6 +171,9 @@ void main() {
     expect(fake.generatedTelegramCode, isTrue);
     expect(find.text('/vincular HRM-9021'), findsOneWidget);
 
+    await tester.drag(find.byType(ListView), const Offset(0, -650));
+    await tester.pumpAndSettle();
+    expect(find.text('Base de Conhecimento (0)'), findsOneWidget);
     await tester.drag(find.byType(ListView), const Offset(0, -450));
     await tester.pumpAndSettle();
     expect(find.text('Memória da Hermione'), findsOneWidget);

@@ -5,6 +5,7 @@ from app.models.base import Base
 from app.models.conversation import Conversation
 from app.models.device import Device
 from app.models.integration import UserIntegration
+from app.models.knowledge import KnowledgeChunk, KnowledgeSource
 from app.models.learned_fact import LearnedFact
 from app.models.memory import UserMemory
 from app.models.message import Message
@@ -21,6 +22,8 @@ __all__ = [
     "Base",
     "Conversation",
     "Device",
+    "KnowledgeChunk",
+    "KnowledgeSource",
     "LearnedFact",
     "Message",
     "NotificationPreference",

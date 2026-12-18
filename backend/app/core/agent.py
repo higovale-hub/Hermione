@@ -150,6 +150,31 @@ async def classify_intent_node(state: AgentState) -> AgentState:
         state["intent"] = "conversation"
         return state
 
+    # URLs or explicit self-training requests must ALWAYS run through the conversational ReAct agent
+    # so Hermione can invoke `aprender_url` / `aprender_conteudo` / `consultar_conhecimento`.
+    msg_lower_check = user_text.lower()
+    if (
+        "http://" in msg_lower_check
+        or "https://" in msg_lower_check
+        or any(
+            kw in msg_lower_check
+            for kw in (
+                "consuma essa",
+                "consuma esse",
+                "aprenda sobre",
+                "aprenda esse",
+                "aprenda essa",
+                "estude essa",
+                "estude esse",
+                "base de conhecimento",
+                "leia esse link",
+                "acesse esse link",
+            )
+        )
+    ):
+        state["intent"] = "conversation"
+        return state
+
     # Mock mode: keyword-based intent classification
     # Priority: explicit automation → IoT (Requirement 1.6) → dev_task (Requirement 1.7) → search → conversation
     if is_mock_mode():
@@ -312,17 +337,27 @@ async def handle_conversation_node(state: AgentState) -> AgentState:
     if memory_ctx:
         system_prompt = system_prompt + memory_ctx
 
+    # Automatic Knowledge Base RAG: inject relevant learned wiki/web/document chunks
+    from app.core.knowledge_service import retrieve_knowledge_context_for_prompt
+    knowledge_ctx = await retrieve_knowledge_context_for_prompt(state.get("user_id"), user_text)
+    if knowledge_ctx:
+        system_prompt = system_prompt + knowledge_ctx
+
     # When ReAct tools are available, remind Hermione she can chain multiple tools
     if default_tool_registry.list_tools():
         system_prompt = (
             system_prompt
             + "\n\n[MODO AGENTE COM FERRAMENTAS]: Você possui ferramentas reais disponíveis "
-            "(Google Calendar/agenda, Gmail/e-mails, tarefas, lembretes, notas/listas de compras, "
-            "memória pessoal de longo prazo, briefing matinal, busca na web, data/hora, calculadora, "
-            "dispositivos/sensores/rotinas IoT e tabelas nutricionais TACO/TBCA + IMC/TMB). "
-            "Quando o usuário compartilhar preferências, rotinas ou fatos duradouros, salve na "
-            "memória com salvar_memoria; quando pedir ações ou dados reais, chame as ferramentas "
-            "necessárias e combine os resultados antes de responder em português brasileiro."
+            "(acesso e aprendizado de URLs/wikis via aprender_url, Base de Conhecimento RAG "
+            "via aprender_conteudo/consultar_conhecimento/listar_conhecimentos, Google Calendar/agenda, "
+            "Gmail/e-mails, tarefas, lembretes, notas/listas de compras, memória pessoal de longo prazo, "
+            "briefing matinal, busca na web, data/hora, calculadora, dispositivos/sensores/rotinas IoT "
+            "e tabelas nutricionais TACO/TBCA + IMC/TMB). "
+            "IMPORTANTE: NUNCA diga que não consegue acessar links externos! Quando o usuário enviar uma "
+            "URL/link ou pedir para consumir, ler, estudar ou aprender uma página/wiki, chame "
+            "imediatamente `aprender_url` (use max_pages=3 para wikis/homepages), salve na sua Base de "
+            "Conhecimento e apresente um resumo objetivo do que aprendeu. Quando compartilhar preferências "
+            "ou rotinas pessoais, salve com `salvar_memoria`."
         )
 
     # Build LLM messages starting with personality system prompt
@@ -854,6 +889,24 @@ async def _build_conversation_prompt_messages(
     memory_ctx = await retrieve_memory_context_for_prompt(state.get("user_id"), user_text)
     if memory_ctx:
         system_prompt = system_prompt + memory_ctx
+
+    from app.core.knowledge_service import retrieve_knowledge_context_for_prompt
+    knowledge_ctx = await retrieve_knowledge_context_for_prompt(state.get("user_id"), user_text)
+    if knowledge_ctx:
+        system_prompt = system_prompt + knowledge_ctx
+
+    if default_tool_registry.list_tools():
+        system_prompt = (
+            system_prompt
+            + "\n\n[MODO AGENTE COM FERRAMENTAS]: Você possui ferramentas reais disponíveis "
+            "(leitura e aprendizado de URLs/wikis via aprender_url, Base de Conhecimento RAG "
+            "via aprender_conteudo/consultar_conhecimento/listar_conhecimentos, Google Calendar/agenda, "
+            "Gmail/e-mails, tarefas, lembretes, notas/listas, memória pessoal, briefing matinal, busca web, "
+            "IoT e nutrição TACO/TBCA). "
+            "IMPORTANTE: NUNCA diga que não consegue acessar links externos! Quando o usuário enviar uma "
+            "URL ou pedir para consumir/estudar/aprender uma página ou wiki, chame imediatamente "
+            "`aprender_url` (max_pages=3 para wikis) para ler, salvar permanentemente e resumir o conteúdo."
+        )
 
     llm_messages: list[Any] = [SystemMessage(content=system_prompt)]
     for msg in state.get("context", {}).get("messages", []):
