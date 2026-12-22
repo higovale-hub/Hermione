@@ -193,6 +193,20 @@ class ChatNotifier extends StateNotifier<ChatState> {
   /// Accumulates `approval_required` events received mid-stream before `done`.
   final List<Map<String, dynamic>> _pendingStreamApprovals = [];
 
+  /// In-memory LRU cache of the last 10 opened conversations for instant context switching.
+  static const int _maxCachedConversations = 10;
+  final Map<String, List<ChatMessage>> _conversationCache = {};
+
+  void _cacheCurrentConversation() {
+    final cid = state.conversationId;
+    if (cid == null || cid.isEmpty || state.messages.isEmpty) return;
+    _conversationCache.remove(cid);
+    _conversationCache[cid] = List<ChatMessage>.from(state.messages);
+    while (_conversationCache.length > _maxCachedConversations) {
+      _conversationCache.remove(_conversationCache.keys.first);
+    }
+  }
+
   /// Validates whether a message text is acceptable for sending.
   ///
   /// Returns true if text.trim() has between 1 and configurable max chars (default 12,000).
@@ -391,18 +405,20 @@ class ChatNotifier extends StateNotifier<ChatState> {
   }
 
   /// Loads the most recent 50 messages via REST API.
-  /// Called when the user navigates to the chat screen.
-  ///
-  /// Validates: Requirements 2.10
+  /// If cached messages are already displayed, revalidates silently in background.
   Future<void> loadRecentMessages() async {
-    if (state.conversationId == null) return;
+    final targetConversationId = state.conversationId;
+    if (targetConversationId == null) return;
 
-    state = state.copyWith(isLoading: true, error: null);
+    final hasCached = state.messages.isNotEmpty;
+    if (!hasCached) {
+      state = state.copyWith(isLoading: true, error: null);
+    }
 
     try {
       final dio = _createDio();
       final response = await dio.get(
-        '/api/v1/conversation/${state.conversationId}/messages',
+        '/api/v1/conversation/$targetConversationId/messages',
         queryParameters: {'limit': _messagesPerPage},
       );
 
@@ -418,6 +434,13 @@ class ChatNotifier extends StateNotifier<ChatState> {
       messages.sort((a, b) =>
           (a.timestamp ?? DateTime.now()).compareTo(b.timestamp ?? DateTime.now()));
 
+      // Ignore stale response if user already switched to another conversation
+      if (state.conversationId != targetConversationId) {
+        _conversationCache.remove(targetConversationId);
+        _conversationCache[targetConversationId] = messages;
+        return;
+      }
+
       // Update cursor for pagination
       if (messages.isNotEmpty) {
         _oldestMessageCursor =
@@ -431,16 +454,21 @@ class ChatNotifier extends StateNotifier<ChatState> {
       );
 
       _enforceMessageLimit();
+      _cacheCurrentConversation();
     } on DioException catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        error: _extractDioError(e),
-      );
+      if (state.conversationId == targetConversationId) {
+        state = state.copyWith(
+          isLoading: false,
+          error: hasCached ? null : _extractDioError(e),
+        );
+      }
     } catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        error: 'Erro ao carregar mensagens: $e',
-      );
+      if (state.conversationId == targetConversationId) {
+        state = state.copyWith(
+          isLoading: false,
+          error: hasCached ? null : 'Erro ao carregar mensagens: $e',
+        );
+      }
     }
   }
 
@@ -618,6 +646,7 @@ class ChatNotifier extends StateNotifier<ChatState> {
       _updatePersonalityMode(data);
       _applyResponseMood(data, assistantMessage.content);
       _enforceMessageLimit();
+      _cacheCurrentConversation();
     } on DioException catch (e) {
       state = state.copyWith(
         isLoading: false,
@@ -734,14 +763,45 @@ class ChatNotifier extends StateNotifier<ChatState> {
     _handleIncomingMessage(data);
   }
 
-  /// Sets the conversation ID (e.g., when selecting a conversation from history).
+  /// Sets the conversation ID (restoring immediately from 10-slot LRU cache when available).
   void setConversationId(String conversationId) {
-    state = state.copyWith(conversationId: conversationId);
+    if (state.conversationId == conversationId) return;
+    _cacheCurrentConversation();
+    _cancelResponseTimeout();
+    _isStreamingMessage = false;
+
+    final cached = _conversationCache.remove(conversationId);
+    if (cached != null) {
+      _conversationCache[conversationId] = cached;
+      _oldestMessageCursor =
+          cached.isNotEmpty ? cached.first.timestamp?.toIso8601String() : null;
+      _hasMoreOlderMessages = cached.length >= _messagesPerPage;
+      state = state.copyWith(
+        conversationId: conversationId,
+        messages: List<ChatMessage>.from(cached),
+        isLoading: false,
+        error: null,
+        liveToolSteps: const [],
+      );
+    } else {
+      _oldestMessageCursor = null;
+      _hasMoreOlderMessages = true;
+      state = state.copyWith(
+        conversationId: conversationId,
+        messages: const [],
+        isLoading: false,
+        error: null,
+        liveToolSteps: const [],
+      );
+    }
   }
 
   /// Clears all messages and resets conversation state.
   void clearMessages() {
+    _cacheCurrentConversation();
     _cancelResponseTimeout();
+    _oldestMessageCursor = null;
+    _hasMoreOlderMessages = true;
     state = ChatState(retryQueue: MessageQueue());
   }
 
@@ -935,8 +995,9 @@ class ChatNotifier extends StateNotifier<ChatState> {
     _updatePersonalityMode(data);
     _applyResponseMood(data, finalMessage.content);
 
-    // Enforce message limit
+    // Enforce message limit & update LRU cache
     _enforceMessageLimit();
+    _cacheCurrentConversation();
   }
 
   List<Map<String, dynamic>> _parseMapList(dynamic raw) {
