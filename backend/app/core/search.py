@@ -620,7 +620,10 @@ async def handle_search_node(state: dict[str, Any]) -> dict[str, Any]:
     try:
         response, provider = await invoke_with_fallback(LLMRole.SEARCH, llm_messages)
         state["context"]["llm_provider"] = provider.value
-        state["response"] = extract_llm_text(response)
+        reply_text = extract_llm_text(response).strip()
+        if not reply_text:
+            raise ValueError("Empty LLM response in search synthesis")
+        state["response"] = reply_text
     except Exception as e:
         logger.warning("Search synthesis LLM failed, returning formatted search summary: %s", e)
         state["response"] = _format_offline_search_summary(user_text, results)

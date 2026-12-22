@@ -154,16 +154,22 @@ async def classify_intent_node(state: AgentState) -> AgentState:
         state["intent"] = "conversation"
         return state
 
-    # URLs, self-training/knowledge requests, and personal-assistant/agentic tool requests
-    # must ALWAYS run through the conversational ReAct agent so Hermione can chain all 39 tools
-    # (aprender_url, web_search + aprender_url, agenda/tarefas/lembretes/notas, Gmail, nutrição, etc.).
+    # URLs, self-training/knowledge requests, nutrition/trained-domain questions, and personal-assistant
+    # requests must ALWAYS run through the conversational ReAct agent so Hermione checks her
+    # Cloud-Trained Knowledge FIRST and only calls `web_search` (Gemini) if insufficient!
+    from app.core.nutrition_kb import is_nutrition_query
+
     msg_lower_check = user_text.lower()
     if (
         "http://" in msg_lower_check
         or "https://" in msg_lower_check
+        or is_nutrition_query(user_text)
         or any(
             kw in msg_lower_check
             for kw in (
+                "que você treinou",
+                "que voce treinou",
+                "no seu treinamento",
                 "consuma essa",
                 "consuma esse",
                 "aprenda sobre",
