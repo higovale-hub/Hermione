@@ -222,11 +222,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     required bool isDesktop,
     required bool isUltrawide,
   }) {
-    final chatState = ref.watch(chatProvider);
-    final modeDisplay =
-        getPersonalityModeDisplay(chatState.personalityMode) ??
-            getPersonalityModeDisplay('nerd')!;
-
     return PreferredSize(
       preferredSize: const Size.fromHeight(60),
       child: Container(
@@ -301,65 +296,77 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             ],
             SizedBox(width: isDesktop ? 14 : 8),
-            // Clickable Persona / Mode Dropdown (RF-04)
-            PopupMenuButton<String>(
-              key: const Key('persona_mode_dropdown'),
-              tooltip: 'Trocar modo de personalidade',
-              color: HermioneColors.bgCard,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-                side: const BorderSide(color: HermioneColors.borderSubtle),
-              ),
-              onSelected: (mode) {
-                ref.read(chatProvider.notifier).setPersonalityMode(mode);
-              },
-              itemBuilder: (context) => const [
-                PopupMenuItem(
-                  value: 'nerd',
-                  child: Text('🎮 Modo Nerd — descontraído & direto'),
-                ),
-                PopupMenuItem(
-                  value: 'scientist',
-                  child: Text('🔬 Modo Cientista — técnico & analítico'),
-                ),
-                PopupMenuItem(
-                  value: 'mixed',
-                  child: Text('🎮🔬 Modo Misto — equilíbrio dinâmico'),
-                ),
-              ],
-              child: Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: isDesktop ? 11 : 8,
-                  vertical: 4,
-                ),
-                decoration: BoxDecoration(
-                  color: HermioneColors.accentSecondary.withOpacity(0.14),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: HermioneColors.accentSecondary.withOpacity(0.45),
+            // Clickable Persona / Mode Dropdown (RF-04) — isolated with Consumer + select
+            Consumer(
+              builder: (context, ref, _) {
+                final personalityMode = ref.watch(
+                  chatProvider.select((s) => s.personalityMode),
+                );
+                final modeDisplay =
+                    getPersonalityModeDisplay(personalityMode) ??
+                        getPersonalityModeDisplay('nerd')!;
+
+                return PopupMenuButton<String>(
+                  key: const Key('persona_mode_dropdown'),
+                  tooltip: 'Trocar modo de personalidade',
+                  color: HermioneColors.bgCard,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: HermioneColors.borderSubtle),
                   ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(modeDisplay.emoji, style: const TextStyle(fontSize: 13)),
-                    const SizedBox(width: 4),
-                    Text(
-                      modeDisplay.text,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: HermioneColors.accentSecondary,
-                      ),
+                  onSelected: (mode) {
+                    ref.read(chatProvider.notifier).setPersonalityMode(mode);
+                  },
+                  itemBuilder: (context) => const [
+                    PopupMenuItem(
+                      value: 'nerd',
+                      child: Text('🎮 Modo Nerd — descontraído & direto'),
                     ),
-                    const Icon(
-                      Icons.keyboard_arrow_down_rounded,
-                      size: 15,
-                      color: HermioneColors.accentSecondary,
+                    PopupMenuItem(
+                      value: 'scientist',
+                      child: Text('🔬 Modo Cientista — técnico & analítico'),
+                    ),
+                    PopupMenuItem(
+                      value: 'mixed',
+                      child: Text('🎮🔬 Modo Misto — equilíbrio dinâmico'),
                     ),
                   ],
-                ),
-              ),
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: isDesktop ? 11 : 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: HermioneColors.accentSecondary.withOpacity(0.14),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: HermioneColors.accentSecondary.withOpacity(0.45),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(modeDisplay.emoji,
+                            style: const TextStyle(fontSize: 13)),
+                        const SizedBox(width: 4),
+                        Text(
+                          modeDisplay.text,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: HermioneColors.accentSecondary,
+                          ),
+                        ),
+                        const Icon(
+                          Icons.keyboard_arrow_down_rounded,
+                          size: 15,
+                          color: HermioneColors.accentSecondary,
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
             const Spacer(),
             if (isUltrawide)
@@ -424,8 +431,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   /// RF-02 — Collapsible Desktop Left Sidebar (232px expanded, 68px collapsed)
   /// with main tabs + New Chat + recent conversations list.
   Widget _buildDesktopSidebar() {
-    final historyState = ref.watch(historyProvider);
-    final chatState = ref.watch(chatProvider);
     final width = _sidebarCollapsed ? 68.0 : 236.0;
 
     return AnimatedContainer(
@@ -515,8 +520,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
               ),
             ),
             Expanded(
-              child: historyState.conversations.isEmpty
-                  ? const Padding(
+              child: Consumer(
+                builder: (context, ref, _) {
+                  final conversations = ref.watch(
+                    historyProvider.select((s) => s.conversations),
+                  );
+                  final activeConversationId = ref.watch(
+                    chatProvider.select((s) => s.conversationId),
+                  );
+
+                  if (conversations.isEmpty) {
+                    return const Padding(
                       padding: EdgeInsets.symmetric(
                         horizontal: 14,
                         vertical: 8,
@@ -528,36 +542,38 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           color: HermioneColors.textSecondary,
                         ),
                       ),
-                    )
-                  : ListView.builder(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      itemCount: historyState.conversations.take(12).length,
-                      itemBuilder: (context, idx) {
-                        final conv = historyState.conversations[idx];
-                        final isActive =
-                            chatState.conversationId == conv.id &&
-                                _currentIndex == 0;
-                        final title = (conv.title?.trim().isNotEmpty == true)
-                            ? conv.title!
-                            : (conv.displayPreview ?? 'Conversa sem título');
-                        return InkWell(
-                          onTap: () {
-                            ref
-                                .read(chatProvider.notifier)
-                                .setConversationId(conv.id);
-                            ref
-                                .read(chatProvider.notifier)
-                                .loadRecentMessages();
-                            _selectTab(0);
-                          },
-                          borderRadius: BorderRadius.circular(10),
-                          child: Container(
-                            margin: const EdgeInsets.only(bottom: 3),
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
+                    );
+                  }
+
+                  final visibleCount = conversations.take(12).length;
+                  return ListView.builder(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    itemCount: visibleCount,
+                    itemBuilder: (context, idx) {
+                      final conv = conversations[idx];
+                      final isActive =
+                          activeConversationId == conv.id && _currentIndex == 0;
+                      final title = (conv.title?.trim().isNotEmpty == true)
+                          ? conv.title!
+                          : (conv.displayPreview ?? 'Conversa sem título');
+                      return InkWell(
+                        onTap: () {
+                          ref
+                              .read(chatProvider.notifier)
+                              .setConversationId(conv.id);
+                          ref
+                              .read(chatProvider.notifier)
+                              .loadRecentMessages();
+                          _selectTab(0);
+                        },
+                        borderRadius: BorderRadius.circular(10),
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 3),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
                               vertical: 8,
                             ),
                             decoration: BoxDecoration(
@@ -599,7 +615,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
                           ),
                         );
                       },
-                    ),
+                    );
+                },
+              ),
             ),
           ] else
             const Spacer(),
@@ -610,29 +628,31 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
   /// RF-05 (T07) — Optional collapsible Right Contextual Panel on Ultrawide (`>= 1440px`).
   Widget _buildRightContextPanel() {
-    final prodState = ref.watch(productivityProvider);
-    final deviceState = ref.watch(deviceProvider);
-    final routineState = ref.watch(routineProvider);
-    final agentState = ref.watch(agentStateProvider);
+    return Consumer(
+      builder: (context, ref, _) {
+        final prodState = ref.watch(productivityProvider);
+        final deviceState = ref.watch(deviceProvider);
+        final routineState = ref.watch(routineProvider);
+        final agentState = ref.watch(agentStateProvider);
 
-    final pendingTasks = prodState.tasks.where((t) => !t.isDone).toList();
-    final activeReminders =
-        prodState.reminders.where((r) => r.status == 'pending').toList();
-    final onlineDevices =
-        deviceState.devices.where((d) => d.status == 'online').length;
-    final activeRoutines =
-        routineState.routines.where((r) => r.isActive).toList();
+        final pendingTasks = prodState.tasks.where((t) => !t.isDone).toList();
+        final activeReminders =
+            prodState.reminders.where((r) => r.status == 'pending').toList();
+        final onlineDevices =
+            deviceState.devices.where((d) => d.status == 'online').length;
+        final activeRoutines =
+            routineState.routines.where((r) => r.isActive).toList();
 
-    return Container(
-      key: const Key('ultrawide_right_panel'),
-      width: 300,
-      decoration: const BoxDecoration(
-        color: HermioneColors.bgSurface,
-        border: Border(
-          left: BorderSide(color: HermioneColors.borderSubtle, width: 1),
-        ),
-      ),
-      child: ListView(
+        return Container(
+          key: const Key('ultrawide_right_panel'),
+          width: 300,
+          decoration: const BoxDecoration(
+            color: HermioneColors.bgSurface,
+            border: Border(
+              left: BorderSide(color: HermioneColors.borderSubtle, width: 1),
+            ),
+          ),
+          child: ListView(
         padding: const EdgeInsets.all(14),
         children: [
           // Hermione Live Presence mini-card
@@ -757,6 +777,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
           ),
         ],
       ),
+        );
+      },
     );
   }
 }

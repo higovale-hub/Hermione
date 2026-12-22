@@ -4,9 +4,9 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 
+import '../main.dart';
 import '../models/chat_message.dart';
 import '../providers/agent_state_provider.dart';
-import '../providers/auth_provider.dart';
 import '../services/api_config.dart';
 import '../services/desktop_bridge.dart';
 import '../services/websocket_service.dart';
@@ -1008,21 +1008,8 @@ class ChatNotifier extends StateNotifier<ChatState> {
         .toList();
   }
 
-  /// Creates a configured Dio instance with auth token.
-  Dio _createDio() {
-    final authState = _ref.read(authProvider);
-    final token = authState.token;
-
-    return Dio(BaseOptions(
-      baseUrl: ApiConfig.baseUrl,
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 30),
-      headers: {
-        'Content-Type': 'application/json',
-        if (token != null) 'Authorization': 'Bearer $token',
-      },
-    ));
-  }
+  /// Reuses the shared Dio instance (with AuthInterceptor, RetryInterceptor & HTTP pool).
+  Dio _createDio() => _ref.read(dioProvider);
 
   /// Extracts a user-friendly error message from a DioException.
   String _extractDioError(DioException e) {

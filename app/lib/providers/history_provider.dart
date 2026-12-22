@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:dio/dio.dart';
 
 import '../models/conversation.dart';
+import '../main.dart';
 import '../providers/auth_provider.dart';
 import '../providers/chat_provider.dart';
 import '../services/api_config.dart';
@@ -292,21 +293,8 @@ class HistoryNotifier extends StateNotifier<HistoryState> {
         '${hex[10]}${hex[11]}${hex[12]}${hex[13]}${hex[14]}${hex[15]}';
   }
 
-  /// Creates a configured Dio instance with auth token.
-  Dio _createDio() {
-    final authState = _ref.read(authProvider);
-    final token = authState.token;
-
-    return Dio(BaseOptions(
-      baseUrl: ApiConfig.baseUrl,
-      connectTimeout: const Duration(seconds: 10),
-      receiveTimeout: const Duration(seconds: 15),
-      headers: {
-        'Content-Type': 'application/json',
-        if (token != null) 'Authorization': 'Bearer $token',
-      },
-    ));
-  }
+  /// Reuses the shared Dio instance (with AuthInterceptor, RetryInterceptor & HTTP pool).
+  Dio _createDio() => _ref.read(dioProvider);
 
   /// Extracts a user-friendly error message from a DioException.
   String _extractDioError(DioException e) {
