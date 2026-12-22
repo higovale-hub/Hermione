@@ -40,6 +40,27 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
 
     return Column(
       children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Row(
+            children: [
+              const Text(
+                'Dispositivos IoT',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const Spacer(),
+              FilledButton.icon(
+                key: const Key('add_device_button'),
+                onPressed: () => _showAddDeviceDialog(context),
+                icon: const Icon(Icons.add, size: 18),
+                label: const Text('Adicionar'),
+              ),
+            ],
+          ),
+        ),
         // Error banner (auto-dismisses after 5s via DeviceProvider)
         if (deviceState.error != null && deviceState.devices.isNotEmpty)
           _DeviceErrorBanner(error: deviceState.error!),
@@ -65,15 +86,21 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
 
     // Empty state
     if (deviceState.devices.isEmpty) {
-      return const Center(
+      return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.devices_other, size: 48, color: Colors.grey),
-            SizedBox(height: 16),
-            Text(
+            const Icon(Icons.devices_other, size: 48, color: Colors.grey),
+            const SizedBox(height: 16),
+            const Text(
               'Nenhum dispositivo registrado',
               style: TextStyle(color: Colors.grey),
+            ),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: () => _showAddDeviceDialog(context),
+              icon: const Icon(Icons.add),
+              label: const Text('Adicionar Dispositivo'),
             ),
           ],
         ),
@@ -98,6 +125,7 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
             device: device,
             isPending: isPending,
             onTogglePower: () => _togglePower(device),
+            onDelete: () => _confirmDeleteDevice(context, device),
           );
         },
       ),
@@ -109,6 +137,195 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
     final action = isPoweredOn ? 'turn_off' : 'turn_on';
     ref.read(deviceProvider.notifier).sendCommand(device.deviceId, action);
   }
+
+  Future<void> _confirmDeleteDevice(BuildContext context, Device device) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Remover dispositivo'),
+        content: Text('Deseja remover "${device.name}" (${device.deviceId})?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Remover'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await ref.read(deviceProvider.notifier).deleteDevice(device.deviceId);
+    }
+  }
+
+  Future<void> _showAddDeviceDialog(BuildContext context) async {
+    final nameController = TextEditingController();
+    final idController = TextEditingController();
+    bool idEditedManually = false;
+    String selectedType = 'light';
+    String selectedStatus = 'online';
+    bool submitting = false;
+    String? formError;
+
+    String slugify(String input) {
+      const accents = 'áàâãäéèêëíìîïóòôõöúùûüçÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ';
+      const plain = 'aaaaaeeeeiiiiooooouuuucAAAAAEEEEIIIIOOOOOUUUUC';
+      var s = input.trim().toLowerCase();
+      for (var i = 0; i < accents.length; i++) {
+        s = s.replaceAll(accents[i], plain[i]);
+      }
+      return s
+          .replaceAll(RegExp(r'[^a-z0-9]+'), '_')
+          .replaceAll(RegExp(r'^_+|_+$'), '');
+    }
+
+    List<String> defaultCapabilities(String type) {
+      switch (type) {
+        case 'light':
+          return ['turn_on', 'turn_off', 'set_brightness', 'status'];
+        case 'sensor':
+          return ['status'];
+        default:
+          return ['turn_on', 'turn_off', 'status'];
+      }
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Adicionar Dispositivo'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(
+                    labelText: 'Nome',
+                    hintText: 'Ex: Luz da Sala',
+                  ),
+                  onChanged: (value) {
+                    if (!idEditedManually) {
+                      idController.text = slugify(value);
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: idController,
+                  decoration: const InputDecoration(
+                    labelText: 'ID do Dispositivo (MQTT)',
+                    hintText: 'Ex: luz_sala',
+                  ),
+                  onChanged: (_) => idEditedManually = true,
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedType,
+                  decoration: const InputDecoration(labelText: 'Tipo'),
+                  items: const [
+                    DropdownMenuItem(value: 'light', child: Text('Lâmpada')),
+                    DropdownMenuItem(value: 'switch', child: Text('Interruptor')),
+                    DropdownMenuItem(value: 'plug', child: Text('Tomada')),
+                    DropdownMenuItem(value: 'sensor', child: Text('Sensor')),
+                    DropdownMenuItem(value: 'thermostat', child: Text('Termostato')),
+                    DropdownMenuItem(value: 'other', child: Text('Outro')),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) {
+                      setDialogState(() => selectedType = val);
+                    }
+                  },
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: selectedStatus,
+                  decoration: const InputDecoration(labelText: 'Status inicial'),
+                  items: const [
+                    DropdownMenuItem(
+                      value: 'online',
+                      child: Text('Online (pronto para comandos)'),
+                    ),
+                    DropdownMenuItem(
+                      value: 'offline',
+                      child: Text('Offline (aguardando MQTT)'),
+                    ),
+                  ],
+                  onChanged: (val) {
+                    if (val != null) {
+                      setDialogState(() => selectedStatus = val);
+                    }
+                  },
+                ),
+                if (formError != null) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    formError!,
+                    style: const TextStyle(color: Colors.redAccent, fontSize: 12),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting ? null : () => Navigator.of(ctx).pop(),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      final name = nameController.text.trim();
+                      final id = idController.text.trim();
+                      if (name.isEmpty || id.isEmpty) {
+                        setDialogState(() {
+                          formError = 'Informe o nome e o ID do dispositivo.';
+                        });
+                        return;
+                      }
+                      setDialogState(() {
+                        submitting = true;
+                        formError = null;
+                      });
+                      final ok = await ref
+                          .read(deviceProvider.notifier)
+                          .createDevice(
+                            deviceId: id,
+                            name: name,
+                            type: selectedType,
+                            capabilities: defaultCapabilities(selectedType),
+                            status: selectedStatus,
+                          );
+                      if (!ctx.mounted) return;
+                      if (ok) {
+                        Navigator.of(ctx).pop();
+                      } else {
+                        setDialogState(() {
+                          submitting = false;
+                          formError = ref.read(deviceProvider).error ??
+                              'Erro ao cadastrar dispositivo.';
+                        });
+                      }
+                    },
+              child: submitting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Salvar'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// Individual device card showing name, type, status, sensor value,
@@ -117,11 +334,13 @@ class _DeviceCard extends StatelessWidget {
   final Device device;
   final bool isPending;
   final VoidCallback onTogglePower;
+  final VoidCallback? onDelete;
 
   const _DeviceCard({
     required this.device,
     required this.isPending,
     required this.onTogglePower,
+    this.onDelete,
   });
 
   @override
@@ -148,6 +367,15 @@ class _DeviceCard extends StatelessWidget {
               isPending: isPending,
               onTogglePower: onTogglePower,
             ),
+            if (onDelete != null) ...[
+              const SizedBox(width: 4),
+              IconButton(
+                onPressed: onDelete,
+                icon: const Icon(Icons.delete_outline, size: 18),
+                tooltip: 'Remover dispositivo',
+                color: Colors.grey,
+              ),
+            ],
           ],
         ),
       ),

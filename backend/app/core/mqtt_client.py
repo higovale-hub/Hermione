@@ -424,6 +424,51 @@ class MQTTManager:
         """Lista todos os dispositivos registrados."""
         return list(self.devices.values())
 
+    async def register_device(
+        self,
+        device_id: str,
+        name: str,
+        device_type: str = "switch",
+        capabilities: list[str] | None = None,
+        status: str = "online",
+        state: dict[str, Any] | None = None,
+    ) -> DeviceInfo:
+        """Registra manualmente um dispositivo no registry e persiste no PostgreSQL."""
+        clean_id = device_id.strip()
+        now = datetime.now(timezone.utc)
+        device_info = DeviceInfo(
+            device_id=clean_id,
+            name=name.strip() or clean_id,
+            type=device_type.strip() or "switch",
+            capabilities=capabilities if capabilities is not None else ["turn_on", "turn_off"],
+            status=status if status in {"online", "offline"} else "online",
+            state=state if state is not None else {},
+            last_seen=now,
+        )
+        self.devices[clean_id] = device_info
+        await self._persist_device(device_info)
+        logger.info("Device manually registered: %s (%s)", clean_id, device_info.name)
+        return device_info
+
+    async def remove_device(self, device_id: str) -> bool:
+        """Remove um dispositivo do registry e do PostgreSQL."""
+        existed = self.devices.pop(device_id, None) is not None
+        try:
+            from sqlalchemy import delete
+            from app.models.database import async_session
+            from app.models.device import Device
+
+            async with async_session() as session:
+                async with session.begin():
+                    result = await session.execute(
+                        delete(Device).where(Device.device_id == device_id)
+                    )
+                    if result.rowcount and result.rowcount > 0:
+                        existed = True
+        except Exception as e:
+            logger.debug("Skipping DB deletion for device %s: %s", device_id, e)
+        return existed
+
     async def request_device_state(self, device_id: str) -> None:
         """Solicita o estado atual de um dispositivo."""
         if self._client and self._connected:

@@ -297,6 +297,56 @@ class DeviceNotifier extends StateNotifier<DeviceState> {
     );
   }
 
+  /// Register a new IoT device manually.
+  Future<bool> createDevice({
+    required String deviceId,
+    required String name,
+    required String type,
+    List<String> capabilities = const ['turn_on', 'turn_off'],
+    String status = 'online',
+  }) async {
+    if (_service == null) return false;
+    try {
+      final created = await _service!.createDevice(
+        deviceId: deviceId,
+        name: name,
+        type: type,
+        capabilities: capabilities,
+        status: status,
+      );
+      if (!mounted) return true;
+      _lastFetchedAt = DateTime.now();
+      state = state.copyWith(
+        devices: [...state.devices, created],
+        error: null,
+      );
+      return true;
+    } catch (e) {
+      if (!mounted) return false;
+      state = state.copyWith(error: e.toString());
+      return false;
+    }
+  }
+
+  /// Remove a registered IoT device.
+  Future<bool> deleteDevice(String deviceId) async {
+    if (_service == null) return false;
+    try {
+      await _service!.deleteDevice(deviceId);
+      if (!mounted) return true;
+      _lastFetchedAt = DateTime.now();
+      state = state.copyWith(
+        devices: state.devices.where((d) => d.deviceId != deviceId).toList(),
+        error: null,
+      );
+      return true;
+    } catch (e) {
+      if (!mounted) return false;
+      state = state.copyWith(error: e.toString());
+      return false;
+    }
+  }
+
   @override
   void dispose() {
     _wsSubscription?.cancel();

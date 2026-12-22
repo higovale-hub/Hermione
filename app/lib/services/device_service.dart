@@ -77,6 +77,68 @@ class DeviceService {
       );
     }
   }
+
+  /// Register a new IoT device manually.
+  /// POST /api/v1/devices/
+  Future<Device> createDevice({
+    required String deviceId,
+    required String name,
+    required String type,
+    List<String> capabilities = const ['turn_on', 'turn_off'],
+    String status = 'online',
+  }) async {
+    try {
+      final response = await _dio.post(
+        ApiConfig.devicesPath,
+        data: {
+          'device_id': deviceId.trim(),
+          'name': name.trim(),
+          'type': type,
+          'capabilities': capabilities,
+          'status': status,
+          'state': <String, dynamic>{},
+        },
+        options: Options(
+          sendTimeout: const Duration(seconds: 10),
+          receiveTimeout: const Duration(seconds: 10),
+        ),
+      );
+      return Device.fromJson(Map<String, dynamic>.from(response.data as Map));
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.sendTimeout) {
+        throw DeviceException('Timeout ao cadastrar dispositivo.');
+      }
+      final detail = e.response?.data is Map
+          ? (e.response?.data['detail'] ?? e.response?.data['message'])
+          : null;
+      throw DeviceException(
+        detail?.toString() ?? 'Erro ao cadastrar dispositivo.',
+      );
+    }
+  }
+
+  /// Remove a registered IoT device.
+  /// DELETE /api/v1/devices/{deviceId}
+  Future<void> deleteDevice(String deviceId) async {
+    try {
+      await _dio.delete(
+        '${ApiConfig.devicesPath}$deviceId',
+        options: Options(
+          sendTimeout: const Duration(seconds: 10),
+          receiveTimeout: const Duration(seconds: 10),
+        ),
+      );
+    } on DioException catch (e) {
+      final detail = e.response?.data is Map
+          ? (e.response?.data['detail'] ?? e.response?.data['message'])
+          : null;
+      throw DeviceException(
+        detail?.toString() ?? 'Erro ao remover dispositivo.',
+      );
+    }
+  }
 }
 
 class DeviceException implements Exception {

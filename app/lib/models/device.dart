@@ -23,9 +23,10 @@ class Device {
   });
 
   factory Device.fromJson(Map<String, dynamic> json) {
+    final deviceId = json['device_id'] as String;
     return Device(
-      id: json['id'] as String,
-      deviceId: json['device_id'] as String,
+      id: (json['id'] as String?) ?? deviceId,
+      deviceId: deviceId,
       name: json['name'] as String,
       type: json['type'] as String,
       capabilities: json['capabilities'] != null
