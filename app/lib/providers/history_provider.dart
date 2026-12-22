@@ -86,13 +86,21 @@ class HistoryNotifier extends StateNotifier<HistoryState> {
 
   /// Current page number for pagination tracking.
   int _currentPage = 0;
+  DateTime? _lastFetchedAt;
+  static const Duration _cacheTtl = Duration(seconds: 30);
 
   /// Loads conversations with pagination (50 per page, ordered by date desc).
   /// Appends results to existing list. Sets hasMore=false if returned < 50.
   ///
   /// Validates: Requirements 8.1
-  Future<void> loadConversations({int page = 1}) async {
+  Future<void> loadConversations({int page = 1, bool force = false}) async {
     if (state.isLoading) return;
+    if (page == 1 &&
+        !force &&
+        _lastFetchedAt != null &&
+        DateTime.now().difference(_lastFetchedAt!) < _cacheTtl) {
+      return;
+    }
 
     state = state.copyWith(isLoading: true, clearError: true);
 
@@ -124,6 +132,9 @@ class HistoryNotifier extends StateNotifier<HistoryState> {
           : [...state.conversations, ...loadedConversations];
 
       _currentPage = page;
+      if (page == 1) {
+        _lastFetchedAt = DateTime.now();
+      }
 
       state = state.copyWith(
         conversations: updatedConversations,

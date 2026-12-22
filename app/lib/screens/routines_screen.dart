@@ -67,7 +67,7 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
             const SizedBox(height: 16),
             FilledButton(
               onPressed: () =>
-                  ref.read(routineProvider.notifier).fetchRoutines(),
+                  ref.read(routineProvider.notifier).fetchRoutines(force: true),
               child: const Text('Tentar novamente'),
             ),
           ],
@@ -94,7 +94,8 @@ class _RoutinesScreenState extends ConsumerState<RoutinesScreen> {
     }
 
     return RefreshIndicator(
-      onRefresh: () => ref.read(routineProvider.notifier).fetchRoutines(),
+      onRefresh: () =>
+          ref.read(routineProvider.notifier).fetchRoutines(force: true),
       child: ListView.builder(
         padding: const EdgeInsets.all(16),
         itemCount: routineState.routines.length,

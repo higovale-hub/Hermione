@@ -34,6 +34,7 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _currentIndex = 0;
+  final Set<int> _visitedTabs = {0};
   bool _sidebarCollapsed = false;
   bool _rightPanelOpen = true;
 
@@ -102,7 +103,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
   }
 
   void _selectTab(int index) {
-    setState(() => _currentIndex = index);
+    if (_currentIndex == index) return;
+    setState(() {
+      _visitedTabs.add(index);
+      _currentIndex = index;
+    });
     ref.read(agentStateProvider.notifier).wakeUp();
   }
 
@@ -133,8 +138,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     );
   }
 
-  Widget _buildActiveScreen() {
-    switch (_currentIndex) {
+  Widget _buildTabPage(int index) {
+    if (!_visitedTabs.contains(index)) {
+      return const SizedBox.shrink();
+    }
+    switch (index) {
       case 0:
         return ChatScreen(
           embeddedInShell: true,
@@ -149,10 +157,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
       case 4:
         return const HistoryScreen();
       default:
-        return ChatScreen(
-          embeddedInShell: true,
-          onNavigateTab: _selectTab,
-        );
+        return const SizedBox.shrink();
     }
   }
 
@@ -172,14 +177,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
         children: [
           if (isDesktop) _buildDesktopSidebar(),
           Expanded(
-            child: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 220),
-              switchInCurve: Curves.easeOut,
-              switchOutCurve: Curves.easeIn,
-              child: KeyedSubtree(
-                key: ValueKey<int>(_currentIndex),
-                child: _buildActiveScreen(),
-              ),
+            child: IndexedStack(
+              key: const Key('home_tab_indexed_stack'),
+              index: _currentIndex,
+              children: [
+                for (var i = 0; i < _navItems.length; i++) _buildTabPage(i),
+              ],
             ),
           ),
           if (isUltrawide && _rightPanelOpen) _buildRightContextPanel(),

@@ -79,15 +79,24 @@ class DeviceNotifier extends StateNotifier<DeviceState> {
     _startPollingFallback();
   }
 
+  DateTime? _lastFetchedAt;
+  static const Duration _cacheTtl = Duration(seconds: 30);
+
   /// Fetch all devices from the backend with loading state.
-  Future<void> fetchDevices() async {
-    if (_service == null) return;
+  Future<void> fetchDevices({bool force = false}) async {
+    if (_service == null || state.isLoading) return;
+    if (!force &&
+        _lastFetchedAt != null &&
+        DateTime.now().difference(_lastFetchedAt!) < _cacheTtl) {
+      return;
+    }
 
     state = state.copyWith(isLoading: true, error: null);
 
     try {
       final devices = await _service!.fetchDevices();
       if (!mounted) return;
+      _lastFetchedAt = DateTime.now();
       state = state.copyWith(devices: devices, isLoading: false);
     } catch (e) {
       if (!mounted) return;

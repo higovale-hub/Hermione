@@ -52,14 +52,23 @@ class RoutineNotifier extends StateNotifier<RoutineState> {
       : _service = service,
         super(const RoutineState());
 
+  DateTime? _lastFetchedAt;
+  static const Duration _cacheTtl = Duration(seconds: 30);
+
   /// Fetch all routines from the backend.
-  Future<void> fetchRoutines() async {
-    if (_service == null) return;
+  Future<void> fetchRoutines({bool force = false}) async {
+    if (_service == null || state.isLoading) return;
+    if (!force &&
+        _lastFetchedAt != null &&
+        DateTime.now().difference(_lastFetchedAt!) < _cacheTtl) {
+      return;
+    }
 
     state = state.copyWith(isLoading: true, error: null);
 
     try {
       final routines = await _service!.fetchRoutines();
+      _lastFetchedAt = DateTime.now();
       state = state.copyWith(routines: routines, isLoading: false);
     } catch (e) {
       state = state.copyWith(

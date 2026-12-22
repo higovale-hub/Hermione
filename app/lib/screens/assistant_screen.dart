@@ -294,7 +294,8 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen>
     }
     if (state.tasks.isEmpty) {
       return RefreshIndicator(
-        onRefresh: () => ref.read(productivityProvider.notifier).refreshAll(),
+        onRefresh: () =>
+            ref.read(productivityProvider.notifier).refreshAll(force: true),
         child: ListView(
           children: const [
             SizedBox(height: 80),
@@ -374,7 +375,8 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen>
     }
     if (state.reminders.isEmpty) {
       return RefreshIndicator(
-        onRefresh: () => ref.read(productivityProvider.notifier).refreshAll(),
+        onRefresh: () =>
+            ref.read(productivityProvider.notifier).refreshAll(force: true),
         child: ListView(
           children: const [
             SizedBox(height: 80),
@@ -434,7 +436,8 @@ class _AssistantScreenState extends ConsumerState<AssistantScreen>
     }
     if (state.notes.isEmpty) {
       return RefreshIndicator(
-        onRefresh: () => ref.read(productivityProvider.notifier).refreshAll(),
+        onRefresh: () =>
+            ref.read(productivityProvider.notifier).refreshAll(force: true),
         child: ListView(
           children: const [
             SizedBox(height: 80),

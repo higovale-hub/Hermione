@@ -39,10 +39,18 @@ class ProductivityState {
 
 class ProductivityNotifier extends StateNotifier<ProductivityState> {
   final Dio _dio;
+  DateTime? _lastFetchedAt;
+  static const Duration _cacheTtl = Duration(seconds: 30);
 
   ProductivityNotifier(this._dio) : super(const ProductivityState());
 
-  Future<void> refreshAll() async {
+  Future<void> refreshAll({bool force = false}) async {
+    if (state.isLoading) return;
+    if (!force &&
+        _lastFetchedAt != null &&
+        DateTime.now().difference(_lastFetchedAt!) < _cacheTtl) {
+      return;
+    }
     state = state.copyWith(isLoading: true, error: null);
     try {
       final results = await Future.wait([
@@ -62,6 +70,7 @@ class ProductivityNotifier extends StateNotifier<ProductivityState> {
           .toList();
 
       if (!mounted) return;
+      _lastFetchedAt = DateTime.now();
       state = state.copyWith(
         tasks: tasks,
         reminders: reminders,

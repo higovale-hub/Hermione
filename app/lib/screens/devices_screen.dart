@@ -58,7 +58,8 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
     if (deviceState.error != null && deviceState.devices.isEmpty) {
       return _DeviceErrorState(
         error: deviceState.error!,
-        onRetry: () => ref.read(deviceProvider.notifier).fetchDevices(),
+        onRetry: () =>
+            ref.read(deviceProvider.notifier).fetchDevices(force: true),
       );
     }
 
@@ -81,7 +82,8 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
 
     // Device list with pull-to-refresh
     return RefreshIndicator(
-      onRefresh: () => ref.read(deviceProvider.notifier).fetchDevices(),
+      onRefresh: () =>
+          ref.read(deviceProvider.notifier).fetchDevices(force: true),
       color: Colors.tealAccent,
       child: ListView.builder(
         padding: const EdgeInsets.all(12),

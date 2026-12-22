@@ -228,7 +228,9 @@ class _HistoryScreenState extends ConsumerState<HistoryScreen> {
             const SizedBox(height: 24),
             ElevatedButton.icon(
               onPressed: () {
-                ref.read(historyProvider.notifier).loadConversations(page: 1);
+                ref
+                    .read(historyProvider.notifier)
+                    .loadConversations(page: 1, force: true);
               },
               icon: const Icon(Icons.refresh),
               label: const Text('Tentar novamente'),
