@@ -54,8 +54,8 @@ class _HermioneAvatarState extends ConsumerState<HermioneAvatar>
         agentState.settings.pauseAnimations;
 
     final assetPath = widget.overrideState != null
-        ? 'assets/hermione/${const {'idle', 'typing', 'thinking', 'speaking', 'happy', 'angry', 'sleeping'}.contains(activeKey) ? '$activeKey.png' : meta.fallback}'
-        : agentState.assetPath;
+        ? 'assets/hermione/${reduceMotion ? meta.fallback : meta.asset}'
+        : (reduceMotion ? 'assets/hermione/${meta.fallback}' : agentState.assetPath);
 
     final imageWidget = AnimatedSwitcher(
       duration: Duration(milliseconds: agentState.transitionMs),

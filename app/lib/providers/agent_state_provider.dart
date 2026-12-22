@@ -131,21 +131,12 @@ class AgentPresenceState {
       manifest[state] ?? manifest['idle'] ?? _defaultManifest['idle']!;
 
   /// Returns the bundled Flutter asset path for the active state.
-  /// Prefers dedicated transparent PNG/WebP and falls back safely.
+  /// Uses animated WebP when animations are enabled, and static PNG fallback when paused.
   String get assetPath {
-    const bundledPngs = {
-      'idle',
-      'typing',
-      'thinking',
-      'speaking',
-      'happy',
-      'angry',
-      'sleeping',
-    };
-    if (bundledPngs.contains(state)) {
-      return 'assets/hermione/$state.png';
+    if (settings.pauseAnimations) {
+      return 'assets/hermione/${currentMeta.fallback}';
     }
-    return 'assets/hermione/${currentMeta.fallback}';
+    return 'assets/hermione/${currentMeta.asset}';
   }
 
   Map<String, dynamic> toContractJson() => {
