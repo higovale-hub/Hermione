@@ -25,8 +25,8 @@ final webSocketConnectionStateProvider =
   return service.connectionState;
 });
 
-/// Provider that controls whether to use WebSocket or HTTP for messaging.
-final useWebSocketProvider = StateProvider<bool>((ref) => false);
+/// Provider that controls whether to use WebSocket streaming or HTTP for messaging.
+final useWebSocketProvider = StateProvider<bool>((ref) => true);
 
 /// The main chat state provider managing messages and communication mode.
 final chatProvider =
@@ -568,18 +568,15 @@ class ChatNotifier extends StateNotifier<ChatState> {
     _responseTimeout = null;
   }
 
-  /// Sends a message via WebSocket (with token streaming) and starts the response timeout.
+  /// Sends a message via WebSocket (with token streaming), falling back to HTTP on send error.
   void _sendViaWebSocket(String text) {
     try {
       final wsService = _ref.read(webSocketServiceProvider);
       wsService.sendMessage(text);
       // Start 30s timeout for response
       _startResponseTimeout();
-    } catch (e) {
-      state = state.copyWith(
-        isLoading: false,
-        error: 'Falha ao enviar mensagem via WebSocket: $e',
-      );
+    } catch (_) {
+      _sendViaHttp(text);
     }
   }
 

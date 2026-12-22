@@ -51,9 +51,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// When true, the assistant response will be synthesized and played as audio.
   bool _voiceInitiated = false;
 
-  /// Tracks the character count for the input field.
-  int _charCount = 0;
-
   /// Whether the composer TextField currently has focus (drives `#4FD1B8` border).
   bool _isInputFocused = false;
 
@@ -71,13 +68,11 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   @override
   void initState() {
     super.initState();
-    _textController.addListener(_onTextChanged);
     _inputFocusNode.addListener(_onFocusChanged);
   }
 
   @override
   void dispose() {
-    _textController.removeListener(_onTextChanged);
     _inputFocusNode.removeListener(_onFocusChanged);
     _textController.dispose();
     _scrollController.dispose();
@@ -90,12 +85,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (mounted) {
       setState(() => _isInputFocused = _inputFocusNode.hasFocus);
     }
-  }
-
-  void _onTextChanged() {
-    setState(() {
-      _charCount = _textController.text.length;
-    });
   }
 
   int get _maxChars => ref.read(agentStateProvider).settings.composerMaxChars;
@@ -744,8 +733,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   }) {
     final isRecording = voiceState.isRecording;
     final maxChars = ref.watch(agentStateProvider).settings.composerMaxChars;
-    final showCounter = _charCount >= (maxChars * 0.75).round();
-    final isOverLimit = _charCount > maxChars;
     final quickPrompts = _quickPromptsForMode(personalityMode);
 
     return Container(
@@ -1025,27 +1012,36 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      // Send button inside floating card
-                      IconButton.filled(
-                        key: const Key('composer_send_button'),
-                        onPressed:
-                            (isLoading || isRecording || !_isMessageValid)
+                      // Send button inside floating card (isolated rebuild per keystroke)
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _textController,
+                        builder: (context, value, _) {
+                          final trimmed = value.text.trim();
+                          final canSend = _pendingAttachment != null
+                              ? trimmed.length <= maxChars
+                              : trimmed.isNotEmpty && trimmed.length <= maxChars;
+                          return IconButton.filled(
+                            key: const Key('composer_send_button'),
+                            onPressed: (isLoading || isRecording || !canSend)
                                 ? null
                                 : _sendMessage,
-                        style: IconButton.styleFrom(
-                          backgroundColor: HermioneColors.accentPrimary,
-                          foregroundColor: const Color(0xFF0A1418),
-                          disabledBackgroundColor:
-                              HermioneColors.borderSubtle.withOpacity(0.5),
-                          disabledForegroundColor:
-                              HermioneColors.textSecondary.withOpacity(0.5),
-                          minimumSize: const Size(38, 38),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        icon: const Icon(Icons.arrow_upward_rounded, size: 20),
-                        tooltip: 'Enviar',
+                            style: IconButton.styleFrom(
+                              backgroundColor: HermioneColors.accentPrimary,
+                              foregroundColor: const Color(0xFF0A1418),
+                              disabledBackgroundColor:
+                                  HermioneColors.borderSubtle.withOpacity(0.5),
+                              disabledForegroundColor:
+                                  HermioneColors.textSecondary.withOpacity(0.5),
+                              minimumSize: const Size(38, 38),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                            icon: const Icon(Icons.arrow_upward_rounded,
+                                size: 20),
+                            tooltip: 'Enviar',
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -1066,18 +1062,27 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      if (showCounter)
-                        Text(
-                          '$_charCount/$maxChars',
-                          key: const Key('composer_char_counter'),
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: isOverLimit
-                                ? Colors.redAccent
-                                : HermioneColors.accentSecondary,
-                          ),
-                        ),
+                      ValueListenableBuilder<TextEditingValue>(
+                        valueListenable: _textController,
+                        builder: (context, value, _) {
+                          final count = value.text.length;
+                          if (count < (maxChars * 0.75).round()) {
+                            return const SizedBox.shrink();
+                          }
+                          final isOver = count > maxChars;
+                          return Text(
+                            '$count/$maxChars',
+                            key: const Key('composer_char_counter'),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: isOver
+                                  ? Colors.redAccent
+                                  : HermioneColors.accentSecondary,
+                            ),
+                          );
+                        },
+                      ),
                     ],
                   ),
                 ),

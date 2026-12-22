@@ -54,6 +54,9 @@ class MarkdownMessageText extends StatefulWidget {
 
 class _MarkdownMessageTextState extends State<MarkdownMessageText> {
   final List<TapGestureRecognizer> _recognizers = [];
+  TextSpan? _cachedSpan;
+  String? _cachedContent;
+  TextStyle? _cachedStyle;
 
   static final RegExp _tokenRegex = RegExp(
     r'```(?:[a-zA-Z0-9_+-]*)\n?([\s\S]*?)```' // 1: fenced code block
@@ -251,8 +254,16 @@ class _MarkdownMessageTextState extends State<MarkdownMessageText> {
           height: 1.45,
         );
 
+    if (_cachedSpan == null ||
+        _cachedContent != widget.content ||
+        _cachedStyle != effectiveStyle) {
+      _cachedContent = widget.content;
+      _cachedStyle = effectiveStyle;
+      _cachedSpan = _buildDocumentSpan(widget.content, effectiveStyle);
+    }
+
     return SelectableText.rich(
-      _buildDocumentSpan(widget.content, effectiveStyle),
+      _cachedSpan!,
       style: effectiveStyle,
       cursorColor: HermioneColors.accentPrimary,
     );
