@@ -160,6 +160,15 @@ async def classify_intent_node(state: AgentState) -> AgentState:
     from app.core.nutrition_kb import is_nutrition_query
 
     msg_lower_check = user_text.lower()
+
+    # Fast-path for short greetings / acknowledgements (avoids an extra LLM call)
+    cleaned_greeting = msg_lower_check.strip(" !?.,")
+    if cleaned_greeting in {
+        "oi", "ola", "olá", "e ai", "e aí", "bom dia", "boa tarde", "boa noite",
+        "tudo bem", "oi hermione", "olá hermione", "obrigado", "obrigada", "valeu", "ok",
+    }:
+        state["intent"] = "conversation"
+        return state
     if (
         "http://" in msg_lower_check
         or "https://" in msg_lower_check
@@ -214,6 +223,15 @@ async def classify_intent_node(state: AgentState) -> AgentState:
         state["intent"] = "conversation"
         return state
 
+    # Fast-path for short greetings / acknowledgements (avoids an extra LLM call)
+    cleaned_greeting = msg_lower_check.strip(" !?.,")
+    if cleaned_greeting in {
+        "oi", "ola", "olá", "e ai", "e aí", "bom dia", "boa tarde", "boa noite",
+        "tudo bem", "oi hermione", "olá hermione", "obrigado", "obrigada", "valeu", "ok",
+    }:
+        state["intent"] = "conversation"
+        return state
+
     # Mock mode: keyword-based intent classification
     # Priority: explicit automation → IoT (Requirement 1.6) → dev_task (Requirement 1.7) → search → conversation
     if is_mock_mode():
@@ -239,6 +257,15 @@ async def classify_intent_node(state: AgentState) -> AgentState:
             state["intent"] = "conversation"
         return state
 
+    # Fast-path for short greetings / acknowledgements (avoids an extra LLM call)
+    cleaned_greeting = msg_lower_check.strip(" !?.,")
+    if cleaned_greeting in {
+        "oi", "ola", "olá", "e ai", "e aí", "bom dia", "boa tarde", "boa noite",
+        "tudo bem", "oi hermione", "olá hermione", "obrigado", "obrigada", "valeu", "ok",
+    }:
+        state["intent"] = "conversation"
+        return state
+
     try:
         llm = _get_llm()
         llm_messages = [
@@ -261,8 +288,21 @@ def _get_conversation_llm():
 
 
 async def _detect_personality_mode(user_text: str) -> str:
-    """Detect which personality mode to use (nerd/scientist/mixed) via LLM."""
+    """Detect which personality mode to use (nerd/scientist/mixed), with zero-LLM fast-path."""
+    from app.core.nutrition_kb import is_nutrition_query
     from app.core.personality import MODE_SELECTOR_PROMPT
+
+    lower = (user_text or "").strip().lower()
+    if not lower:
+        return "nerd"
+
+    # Zero-latency deterministic fast-paths for unambiguous domains
+    if is_nutrition_query(user_text) or "```" in user_text:
+        return "scientist"
+    if any(kw in lower for kw in ("flamengo", "mengão", "mengao")) or lower.strip(" !?.,") in {
+        "oi", "ola", "olá", "bom dia", "boa tarde", "boa noite", "tudo bem", "obrigado", "obrigada", "valeu",
+    }:
+        return "nerd"
 
     try:
         llm = get_mode_detection_llm()
@@ -361,48 +401,50 @@ async def handle_conversation_node(state: AgentState) -> AgentState:
         state["response"] = response_text
         return state
 
-    # Real LLM mode: detect personality mode via LLM
-    mode = await _detect_personality_mode(user_text)
-    state["personality_mode"] = mode
+    from app.core.knowledge_service import retrieve_knowledge_context_for_prompt
+    from app.core.memory_service import compute_embedding, retrieve_memory_context_for_prompt
+    from app.core.nutrition_kb import retrieve_nutrition_context
 
-    # Build system prompt based on person identification + mode
-    if person_id:
+    async def _load_person_prompt(selected_mode: str) -> str:
+        if not person_id:
+            return build_default_prompt_with_mode(selected_mode)
         try:
             async with db_session() as session:
                 result = await session.execute(
                     select(Person).where(Person.id == person_id)
                 )
                 person = result.scalar_one_or_none()
-
                 if person:
                     facts_result = await session.execute(
                         select(LearnedFact).where(LearnedFact.person_id == person_id)
                     )
                     facts = list(facts_result.scalars().all())
-                    system_prompt = build_dynamic_prompt(person, facts, mode=mode)
-                else:
-                    system_prompt = build_default_prompt_with_mode(mode)
+                    return build_dynamic_prompt(person, facts, mode=selected_mode)
         except Exception as e:
             logger.warning("Failed to load person data for dynamic prompt: %s", e)
-            system_prompt = build_default_prompt_with_mode(mode)
-    else:
-        system_prompt = build_default_prompt_with_mode(mode)
+        return build_default_prompt_with_mode(selected_mode)
+
+    # Run mode detection and single query embedding in parallel
+    mode, query_emb = await asyncio.gather(
+        _detect_personality_mode(user_text),
+        compute_embedding(user_text),
+    )
+    state["personality_mode"] = mode
+
+    # Run person prompt load + Personal RAG + Cloud Knowledge RAG in parallel (reusing 1 embedding)
+    user_id = state.get("user_id")
+    system_prompt, memory_ctx, knowledge_ctx = await asyncio.gather(
+        _load_person_prompt(mode),
+        retrieve_memory_context_for_prompt(user_id, user_text, query_embedding=query_emb),
+        retrieve_knowledge_context_for_prompt(user_id, user_text, query_embedding=query_emb),
+    )
 
     # Inject curated nutrition references when the query involves clinical/sports nutrition
-    from app.core.nutrition_kb import retrieve_nutrition_context
     nutrition_ctx = retrieve_nutrition_context(user_text)
     if nutrition_ctx:
         system_prompt = system_prompt + nutrition_ctx
-
-    # Automatic Personal RAG: inject relevant long-term memories for this user
-    from app.core.memory_service import retrieve_memory_context_for_prompt
-    memory_ctx = await retrieve_memory_context_for_prompt(state.get("user_id"), user_text)
     if memory_ctx:
         system_prompt = system_prompt + memory_ctx
-
-    # Automatic Knowledge Base RAG: inject relevant learned wiki/web/document chunks
-    from app.core.knowledge_service import retrieve_knowledge_context_for_prompt
-    knowledge_ctx = await retrieve_knowledge_context_for_prompt(state.get("user_id"), user_text)
     if knowledge_ctx:
         system_prompt = system_prompt + knowledge_ctx
 
@@ -1000,8 +1042,16 @@ async def _build_conversation_prompt_messages(
     from app.models.learned_fact import LearnedFact
     from app.models.person import Person
 
+    from app.core.knowledge_service import retrieve_knowledge_context_for_prompt
+    from app.core.memory_service import compute_embedding, retrieve_memory_context_for_prompt
+    from app.core.nutrition_kb import retrieve_nutrition_context
+
     person_id = state.get("person_id")
-    if person_id:
+    user_id = state.get("user_id")
+
+    async def _load_person_prompt() -> str:
+        if not person_id:
+            return build_default_prompt_with_mode(mode)
         try:
             async with db_session() as session:
                 result = await session.execute(select(Person).where(Person.id == person_id))
@@ -1011,26 +1061,23 @@ async def _build_conversation_prompt_messages(
                         select(LearnedFact).where(LearnedFact.person_id == person_id)
                     )
                     facts = list(facts_res.scalars().all())
-                    system_prompt = build_dynamic_prompt(person, facts, mode=mode)
-                else:
-                    system_prompt = build_default_prompt_with_mode(mode)
+                    return build_dynamic_prompt(person, facts, mode=mode)
         except Exception:
-            system_prompt = build_default_prompt_with_mode(mode)
-    else:
-        system_prompt = build_default_prompt_with_mode(mode)
+            pass
+        return build_default_prompt_with_mode(mode)
 
-    from app.core.nutrition_kb import retrieve_nutrition_context
+    query_emb = await compute_embedding(user_text)
+    system_prompt, memory_ctx, knowledge_ctx = await asyncio.gather(
+        _load_person_prompt(),
+        retrieve_memory_context_for_prompt(user_id, user_text, query_embedding=query_emb),
+        retrieve_knowledge_context_for_prompt(user_id, user_text, query_embedding=query_emb),
+    )
+
     nutrition_ctx = retrieve_nutrition_context(user_text)
     if nutrition_ctx:
         system_prompt = system_prompt + nutrition_ctx
-
-    from app.core.memory_service import retrieve_memory_context_for_prompt
-    memory_ctx = await retrieve_memory_context_for_prompt(state.get("user_id"), user_text)
     if memory_ctx:
         system_prompt = system_prompt + memory_ctx
-
-    from app.core.knowledge_service import retrieve_knowledge_context_for_prompt
-    knowledge_ctx = await retrieve_knowledge_context_for_prompt(state.get("user_id"), user_text)
     if knowledge_ctx:
         system_prompt = system_prompt + knowledge_ctx
 

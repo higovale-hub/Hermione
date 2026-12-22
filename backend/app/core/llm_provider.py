@@ -570,7 +570,12 @@ def _create_gemini_llm(
     model = resolve_gemini_model(role)
     temp = TEMPERATURE_MAP[role] if temperature is None else temperature
     tokens = MAX_TOKENS_MAP[role] if max_tokens is None else max_tokens
-    req_timeout = 35 if role in (LLMRole.DEV_TASK, LLMRole.DEEP_ANALYSIS) else 18
+    if role == LLMRole.SEARCH:
+        req_timeout = 9
+    elif role in (LLMRole.DEV_TASK, LLMRole.DEEP_ANALYSIS):
+        req_timeout = 35
+    else:
+        req_timeout = 18
 
     return ChatGoogleGenerativeAI(
         model=model,

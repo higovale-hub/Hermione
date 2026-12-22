@@ -9,9 +9,11 @@ Combines:
 
 from __future__ import annotations
 
+from collections import OrderedDict
 import logging
 import math
 import re
+import time
 from typing import Any
 import unicodedata
 import uuid
@@ -69,8 +71,13 @@ def cosine_similarity(vec_a: list[float] | None, vec_b: list[float] | None) -> f
     return dot / (norm_a * norm_b)
 
 
+_EMBEDDING_CACHE_MAX = 64
+_EMBEDDING_CACHE_TTL_SEC = 60.0
+_embedding_cache: OrderedDict[str, tuple[float, list[float]]] = OrderedDict()
+
+
 async def compute_embedding(text: str) -> list[float] | None:
-    """Compute a dense embedding vector via OpenAI Embeddings API when configured."""
+    """Compute a dense embedding vector via OpenAI Embeddings API (with 60s in-memory LRU cache)."""
     key = (settings.openai_api_key or "").strip()
     if not key or len(key) < 30 or key.startswith("sk-placeholder"):
         return None
@@ -78,18 +85,32 @@ async def compute_embedding(text: str) -> list[float] | None:
     if not cleaned:
         return None
 
+    cache_key = cleaned[:2000]
+    now = time.monotonic()
+    cached = _embedding_cache.get(cache_key)
+    if cached is not None:
+        ts, vec = cached
+        if now - ts < _EMBEDDING_CACHE_TTL_SEC:
+            _embedding_cache.move_to_end(cache_key)
+            return vec
+        _embedding_cache.pop(cache_key, None)
+
     try:
         async with httpx.AsyncClient(timeout=6.0) as client:
             resp = await client.post(
                 "https://api.openai.com/v1/embeddings",
                 headers={"Authorization": f"Bearer {key}"},
-                json={"model": "text-embedding-3-small", "input": cleaned[:2000]},
+                json={"model": "text-embedding-3-small", "input": cache_key},
             )
             if resp.status_code != 200:
                 return None
             data = resp.json().get("data") or []
             if data and isinstance(data[0].get("embedding"), list):
-                return data[0]["embedding"]
+                vec = data[0]["embedding"]
+                _embedding_cache[cache_key] = (now, vec)
+                if len(_embedding_cache) > _EMBEDDING_CACHE_MAX:
+                    _embedding_cache.popitem(last=False)
+                return vec
     except Exception as exc:
         logger.debug("Embedding computation skipped: %s", exc)
     return None
@@ -218,6 +239,7 @@ async def search_user_memories(
     category: str | None = None,
     limit: int = 5,
     min_score: float = 0.15,
+    query_embedding: list[float] | None = None,
 ) -> list[dict[str, Any]]:
     """Retrieve the most relevant personal memories for `query` using hybrid semantic + lexical ranking."""
     try:
@@ -242,7 +264,9 @@ async def search_user_memories(
 
     q_tokens = _tokenize(q_clean)
     has_any_embeddings = any(isinstance(r.embedding, list) and r.embedding for r in rows)
-    q_embedding = await compute_embedding(q_clean) if has_any_embeddings else None
+    q_embedding = query_embedding if query_embedding is not None else (
+        await compute_embedding(q_clean) if has_any_embeddings else None
+    )
 
     scored: list[tuple[float, UserMemory]] = []
     for row in rows:
@@ -305,6 +329,7 @@ async def retrieve_memory_context_for_prompt(
     user_text: str,
     *,
     limit: int = 5,
+    query_embedding: list[float] | None = None,
 ) -> str:
     """Build an automatic Personal RAG block to inject into Hermione's system prompt."""
     if not user_id:
@@ -316,7 +341,13 @@ async def retrieve_memory_context_for_prompt(
 
     try:
         # 1. Relevant memories for the current message
-        relevant = await search_user_memories(user_uuid, query=user_text, limit=limit, min_score=0.18)
+        relevant = await search_user_memories(
+            user_uuid,
+            query=user_text,
+            limit=limit,
+            min_score=0.18,
+            query_embedding=query_embedding,
+        )
 
         # 2. Also include top high-importance core memories (importance >= 4) if slots remain
         selected_ids = {m["id"] for m in relevant}

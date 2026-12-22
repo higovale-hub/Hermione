@@ -646,6 +646,7 @@ async def search_knowledge_base(
     topic: str | None = None,
     limit: int = 5,
     min_score: float = 0.16,
+    query_embedding: list[float] | None = None,
 ) -> list[dict[str, Any]]:
     """Hybrid semantic + lexical retrieval over Hermione's learned Knowledge Base."""
     user_uuid = _try_uuid(user_id)
@@ -682,9 +683,11 @@ async def search_knowledge_base(
 
     query_tokens = _normalize_tokens(query)
     has_any_embedding = any(bool(ch.embedding_json) for ch in chunks)
-    query_embedding = await compute_embedding(query) if has_any_embedding else None
+    if query_embedding is None and has_any_embedding:
+        query_embedding = await compute_embedding(query)
 
-    scored: list[tuple[float, KnowledgeChunk, KnowledgeSource]] = []
+    # Pre-filter lexical candidates when the KB has many chunks to avoid full-scan vector math
+    candidates: list[tuple[float, KnowledgeChunk, KnowledgeSource]] = []
     for ch in chunks:
         src = sources.get(ch.source_id)
         if src is None:
@@ -696,7 +699,16 @@ async def search_knowledge_base(
             if query_tokens
             else 0.0
         )
+        candidates.append((lexical, ch, src))
 
+    if len(candidates) > 150 and query_tokens:
+        with_hits = [c for c in candidates if c[0] > 0]
+        if len(with_hits) >= 40:
+            with_hits.sort(key=lambda item: item[0], reverse=True)
+            candidates = with_hits[:150]
+
+    scored: list[tuple[float, KnowledgeChunk, KnowledgeSource]] = []
+    for lexical, ch, src in candidates:
         semantic = 0.0
         if query_embedding and ch.embedding_json:
             semantic = max(0.0, cosine_similarity(query_embedding, ch.embedding_json))
@@ -728,12 +740,19 @@ async def retrieve_knowledge_context_for_prompt(
     *,
     limit: int = 5,
     min_score: float = 0.18,
+    query_embedding: list[float] | None = None,
 ) -> str:
     """Automatic RAG block injected into Hermione's system prompt when trained knowledge matches."""
     if not user_id or not (query or "").strip():
         return ""
     try:
-        matches = await search_knowledge_base(user_id, query, limit=limit, min_score=min_score)
+        matches = await search_knowledge_base(
+            user_id,
+            query,
+            limit=limit,
+            min_score=min_score,
+            query_embedding=query_embedding,
+        )
     except Exception as exc:
         logger.debug("Knowledge RAG lookup skipped: %s", exc)
         return ""
