@@ -7,8 +7,17 @@
       "id": "cfn_regulamentacao",
       "title": "Legislação e Resoluções do CFN para Nutricionistas",
       "keywords": [
-        "cfn", "crn", "resolucao", "lei 8234", "prescricao dietetica",
-        "solicitar exame", "exames laboratoriais", "suplemento", "etica", "atribuicao", "privativo"
+        "cfn",
+        "crn",
+        "resolucao",
+        "lei 8234",
+        "prescricao dietetica",
+        "solicitar exame",
+        "exames laboratoriais",
+        "suplemento",
+        "etica",
+        "atribuicao",
+        "privativo"
       ],
       "sources": [
         "Lei Federal nº 8.234/1991",
@@ -23,8 +32,16 @@
       "id": "guia_alimentar_nova",
       "title": "Guia Alimentar para a População Brasileira (MS) e Classificação NOVA",
       "keywords": [
-        "guia alimentar", "nova", "in natura", "minimamente processado", "processado",
-        "ultraprocessado", "educacao nutricional", "ministerio da saude", "tbca", "qualidade"
+        "guia alimentar",
+        "nova",
+        "in natura",
+        "minimamente processado",
+        "processado",
+        "ultraprocessado",
+        "educacao nutricional",
+        "ministerio da saude",
+        "tbca",
+        "qualidade"
       ],
       "sources": [
         "Guia Alimentar para a População Brasileira (Ministério da Saúde, 2014 / NUPENS-USP)",
@@ -36,8 +53,22 @@
       "id": "gasto_energetico_macros",
       "title": "Equações de Gasto Energético (TMB/GET) e Distribuição de Macronutrientes (DRIs)",
       "keywords": [
-        "tmb", "ger", "get", "mifflin", "harris", "benedict", "caloria", "kcal",
-        "gasto energetico", "deficit", "superavit", "emagrecimento", "macronutriente", "dri", "amdr", "calculo"
+        "tmb",
+        "ger",
+        "get",
+        "mifflin",
+        "harris",
+        "benedict",
+        "caloria",
+        "kcal",
+        "gasto energetico",
+        "deficit",
+        "superavit",
+        "emagrecimento",
+        "macronutriente",
+        "dri",
+        "amdr",
+        "calculo"
       ],
       "sources": [
         "Mifflin-St Jeor (1990)",
@@ -50,8 +81,21 @@
       "id": "antropometria_anamnese",
       "title": "Avaliação Nutricional, Antropometria e Inquéritos Alimentares",
       "keywords": [
-        "imc", "lipschitz", "idoso", "oms", "antropometria", "circunferencia", "abdominal",
-        "dobras", "pollock", "anamnese", "recordatorio", "r24h", "qfa", "composicao corporal", "bioimpedancia"
+        "imc",
+        "lipschitz",
+        "idoso",
+        "oms",
+        "antropometria",
+        "circunferencia",
+        "abdominal",
+        "dobras",
+        "pollock",
+        "anamnese",
+        "recordatorio",
+        "r24h",
+        "qfa",
+        "composicao corporal",
+        "bioimpedancia"
       ],
       "sources": [
         "OMS (Adultos)",
@@ -65,8 +109,21 @@
       "id": "nutricao_esportiva_issn",
       "title": "Nutrição Esportiva, Hipertrofia e Ergogênicos (ISSN)",
       "keywords": [
-        "hipertrofia", "esportiva", "treino", "musculacao", "proteina", "leucina", "issn",
-        "creatina", "cafeina", "beta-alanina", "beta alanina", "whey", "cutting", "bulking", "suplementacao"
+        "hipertrofia",
+        "esportiva",
+        "treino",
+        "musculacao",
+        "proteina",
+        "leucina",
+        "issn",
+        "creatina",
+        "cafeina",
+        "beta-alanina",
+        "beta alanina",
+        "whey",
+        "cutting",
+        "bulking",
+        "suplementacao"
       ],
       "sources": [
         "ISSN Position Stand: Protein and Exercise",
@@ -78,8 +135,18 @@
       "id": "dm2_sbd",
       "title": "Manejo Nutricional no Diabetes Mellitus Tipo 2 (SBD)",
       "keywords": [
-        "diabetes", "dm2", "glicemia", "hba1c", "hemoglobina glicada", "insulina",
-        "homa", "sbd", "carboidrato", "indice glicemico", "resistencia insulinica", "pre-diabetes"
+        "diabetes",
+        "dm2",
+        "glicemia",
+        "hba1c",
+        "hemoglobina glicada",
+        "insulina",
+        "homa",
+        "sbd",
+        "carboidrato",
+        "indice glicemico",
+        "resistencia insulinica",
+        "pre-diabetes"
       ],
       "sources": [
         "Diretrizes da Sociedade Brasileira de Diabetes (SBD)"
@@ -90,8 +157,22 @@
       "id": "has_dash_dislipidemia_sbc",
       "title": "Hipertensão Arterial (Dieta DASH) e Dislipidemias (SBC)",
       "keywords": [
-        "hipertensao", "pressao", "dash", "sodio", "sal", "potassio", "dislipidemia",
-        "colesterol", "ldl", "hdl", "triglicerides", "sbc", "cardiovascular", "fibra soluvel", "aveia", "psyllium"
+        "hipertensao",
+        "pressao",
+        "dash",
+        "sodio",
+        "sal",
+        "potassio",
+        "dislipidemia",
+        "colesterol",
+        "ldl",
+        "hdl",
+        "triglicerides",
+        "sbc",
+        "cardiovascular",
+        "fibra soluvel",
+        "aveia",
+        "psyllium"
       ],
       "sources": [
         "Diretrizes Brasileiras de Hipertensão Arterial (SBC / SBH)",
@@ -103,8 +184,21 @@
       "id": "exames_bioquimicos_clinicos",
       "title": "Interpretação Nutricional de Exames Bioquímicos em Consultório",
       "keywords": [
-        "exame", "bioquimico", "laboratorial", "ferritina", "ferro", "anemia", "b12",
-        "vitamina d", "creatinina", "tfg", "renal", "pcr", "hemograma", "tireoide", "tsh"
+        "exame",
+        "bioquimico",
+        "laboratorial",
+        "ferritina",
+        "ferro",
+        "anemia",
+        "b12",
+        "vitamina d",
+        "creatinina",
+        "tfg",
+        "renal",
+        "pcr",
+        "hemograma",
+        "tireoide",
+        "tsh"
       ],
       "sources": [
         "Resolução CFN nº 306/2003",
@@ -116,8 +210,21 @@
       "id": "saude_intestinal_gestacao",
       "title": "Saúde Intestinal (Low FODMAP) e Nutrição na Gestação",
       "keywords": [
-        "intestino", "fodmap", "sii", "intestino irritavel", "distensao", "gases", "constipacao",
-        "gestacao", "gestante", "gravidez", "acido folico", "b9", "dha", "omega 3", "calcio"
+        "intestino",
+        "fodmap",
+        "sii",
+        "intestino irritavel",
+        "distensao",
+        "gases",
+        "constipacao",
+        "gestacao",
+        "gestante",
+        "gravidez",
+        "acido folico",
+        "b9",
+        "dha",
+        "omega 3",
+        "calcio"
       ],
       "sources": [
         "Protocolo Low FODMAP (Monash / Diretrizes SII)",
@@ -129,8 +236,21 @@
       "id": "tabela_taco_referencia",
       "title": "Tabela TACO (UNICAMP 4ª ed.) — Alimentos-Base Brasileiros (por 100g)",
       "keywords": [
-        "taco", "tabela", "substituicao", "equivalencia", "arroz", "feijao", "frango",
-        "ovo", "aveia", "batata doce", "batata-doce", "banana", "cardapio", "plano alimentar", "porcao"
+        "taco",
+        "tabela",
+        "substituicao",
+        "equivalencia",
+        "arroz",
+        "feijao",
+        "frango",
+        "ovo",
+        "aveia",
+        "batata doce",
+        "batata-doce",
+        "banana",
+        "cardapio",
+        "plano alimentar",
+        "porcao"
       ],
       "sources": [
         "Tabela Brasileira de Composição de Alimentos (TACO — UNICAMP, 4ª edição)"
@@ -141,9 +261,24 @@
       "id": "cfn_pcn_clinicas_apps_detox",
       "title": "Cartilhas CFN: Processo do Cuidado em Nutrição (PCN), Clínicas de Emagrecimento, Aplicativos e Dietas Detox",
       "keywords": [
-        "pcn", "processo do cuidado", "clinica de emagrecimento", "emagrecimento", "protocolo padronizado",
-        "aplicativo", "app", "telenutricao", "detox", "dieta detox", "nota tecnica 40", "nota tecnica 82",
-        "autonomia", "codigo de etica", "cecn", "prontuario", "individualizacao", "interacao droga nutriente"
+        "pcn",
+        "processo do cuidado",
+        "clinica de emagrecimento",
+        "emagrecimento",
+        "protocolo padronizado",
+        "aplicativo",
+        "app",
+        "telenutricao",
+        "detox",
+        "dieta detox",
+        "nota tecnica 40",
+        "nota tecnica 82",
+        "autonomia",
+        "codigo de etica",
+        "cecn",
+        "prontuario",
+        "individualizacao",
+        "interacao droga nutriente"
       ],
       "sources": [
         "CFN — Guia para a Fiscalização: Clínicas de Emagrecimento e Aplicativos em Nutrição (2025)",
@@ -157,9 +292,25 @@
       "id": "cfn_suplementos_fitoterapicos",
       "title": "Guia Conjunto CFN/CFF: Prescrição e Dispensação de Suplementos Alimentares e Fitoterápicos",
       "keywords": [
-        "fitoterapia", "fitoterapico", "planta medicinal", "droga vegetal", "suplemento alimentar",
-        "dispensacao", "farmaceutico", "cff", "656/2020", "680/2021", "731/2022", "receita digital",
-        "assinatura digital", "probiotico", "enzima", "apicola", "mip", "ul", "rdc 243"
+        "fitoterapia",
+        "fitoterapico",
+        "planta medicinal",
+        "droga vegetal",
+        "suplemento alimentar",
+        "dispensacao",
+        "farmaceutico",
+        "cff",
+        "656/2020",
+        "680/2021",
+        "731/2022",
+        "receita digital",
+        "assinatura digital",
+        "probiotico",
+        "enzima",
+        "apicola",
+        "mip",
+        "ul",
+        "rdc 243"
       ],
       "sources": [
         "Guia Conjunto CFN/CFF — Prescrição e Dispensação de Suplementos Alimentares e Fitoterápicos",
@@ -172,9 +323,22 @@
       "id": "cfn_lgpd_consultorio",
       "title": "Manual Introdutório da LGPD para Nutricionistas (CFN 2025)",
       "keywords": [
-        "lgpd", "protecao de dados", "privacidade", "dados sensiveis", "dado sensivel", "anpd",
-        "controlador", "operador", "encarregado", "dpo", "consentimento", "titular",
-        "seguranca da informacao", "iso 27001", "prontuario", "sigilo"
+        "lgpd",
+        "protecao de dados",
+        "privacidade",
+        "dados sensiveis",
+        "dado sensivel",
+        "anpd",
+        "controlador",
+        "operador",
+        "encarregado",
+        "dpo",
+        "consentimento",
+        "titular",
+        "seguranca da informacao",
+        "iso 27001",
+        "prontuario",
+        "sigilo"
       ],
       "sources": [
         "CFN — Manual Introdutório da Lei Geral de Proteção de Dados Pessoais (LGPD, 2025)",
@@ -186,8 +350,19 @@
       "id": "cfn_exercicio_ilegal_estagio",
       "title": "Cartilhas CFN: Exercício Ilegal da Profissão e Estágio Curricular Supervisionado",
       "keywords": [
-        "exercicio ilegal", "denuncia", "coach", "influenciador", "leigo", "estagio",
-        "estagiario", "supervisor", "professor orientador", "698/2021", "crn", "graduacao", "registro"
+        "exercicio ilegal",
+        "denuncia",
+        "coach",
+        "influenciador",
+        "leigo",
+        "estagio",
+        "estagiario",
+        "supervisor",
+        "professor orientador",
+        "698/2021",
+        "crn",
+        "graduacao",
+        "registro"
       ],
       "sources": [
         "CFN — Guia Orientativo: Exercício Ilegal da Profissão de Nutricionista (2024)",
@@ -200,9 +375,25 @@
       "id": "cfn_aps_sus_suas_dhaa",
       "title": "Cartilhas CFN: Nutricionista na Atenção Primária (APS/SUS), no SUAS e Direito Humano à Alimentação (DHAA)",
       "keywords": [
-        "aps", "atencao primaria", "sus", "esf", "estrategia saude da familia", "pnan", "pnab", "pnsan",
-        "suas", "assistencia social", "loas", "dhaa", "direito a alimentacao", "seguranca alimentar",
-        "inseguranca alimentar", "politica publica", "aleitamento", "nutriz", "piso salarial"
+        "aps",
+        "atencao primaria",
+        "sus",
+        "esf",
+        "estrategia saude da familia",
+        "pnan",
+        "pnab",
+        "pnsan",
+        "suas",
+        "assistencia social",
+        "loas",
+        "dhaa",
+        "direito a alimentacao",
+        "seguranca alimentar",
+        "inseguranca alimentar",
+        "politica publica",
+        "aleitamento",
+        "nutriz",
+        "piso salarial"
       ],
       "sources": [
         "CFN — O Papel do Nutricionista na Atenção Primária à Saúde (3ª ed.)",
@@ -215,9 +406,23 @@
       "id": "cfn_clima_sustentabilidade_inclusao",
       "title": "Cartilhas CFN: Nutrição, Saúde e Clima (COP30), Combate ao Desperdício e Nutrição Inclusiva (Libras)",
       "keywords": [
-        "clima", "mudanca climatica", "cop30", "sindemia", "sustentabilidade", "sustentavel",
-        "desperdicio", "perda de alimentos", "produtor local", "agroecologia", "gee",
-        "emissoes", "libras", "surdo", "inclusiva", "acessibilidade", "glossario"
+        "clima",
+        "mudanca climatica",
+        "cop30",
+        "sindemia",
+        "sustentabilidade",
+        "sustentavel",
+        "desperdicio",
+        "perda de alimentos",
+        "produtor local",
+        "agroecologia",
+        "gee",
+        "emissoes",
+        "libras",
+        "surdo",
+        "inclusiva",
+        "acessibilidade",
+        "glossario"
       ],
       "sources": [
         "CFN — Nutrição, Saúde e Clima (COP30, 2025)",
@@ -225,6 +430,153 @@
         "CFN / UFF — Glossário Bilíngue de Alimentação, Nutrição e Saúde (Libras/Português, 2025)"
       ],
       "content": "Nutrição, Saúde e Clima (CFN/COP30 2025): no Brasil, sistemas alimentares respondem por até 74% das emissões brutas de gases de efeito estufa (GEE — desmatamento, pecuária intensiva e desperdício), alimentando a 'sindemia global' (interação entre obesidade, desnutrição e mudanças climáticas). O nutricionista promove transição para sistemas alimentares saudáveis, resilientes e sustentáveis. Menos Desperdício, Mais Alimentos (CFN): 'comer é um ato político' — orientar compras planejadas, priorizar produtores locais/sazonais, respeitar maturação e armazenamento adequado, aproveitar integralmente hortaliças/frutas (inclusive com pequenas marcas superficiais) e reduzir perdas em toda a cadeia. Nutrição Inclusiva (Glossário Bilíngue Libras/Português — UFF/CFN 2025): incentiva atendimento acessível a pacientes surdos com terminologia adequada em Libras para alimentação, nutrição e saúde."
+    },
+    {
+      "id": "ciencia_issn_proteina_exercicio_2017",
+      "title": "Artigo Científico: ISSN Position Stand — Proteína e Exercício (Jäger et al., 2017, PMC5477153)",
+      "keywords": [
+        "proteina",
+        "issn",
+        "jager",
+        "hipertrofia",
+        "sintese proteica",
+        "mps",
+        "leucina",
+        "cutting",
+        "treino resistido",
+        "whey",
+        "caseina",
+        "renal",
+        "rins"
+      ],
+      "sources": [
+        "Jäger R, Kerksick CM, et al. International Society of Sports Nutrition Position Stand: protein and exercise. J Int Soc Sports Nutr. 2017;14:20 (PMC5477153)"
+      ],
+      "content": "Síntese clínica (ISSN 2017, Jäger et al.): (1) Sinergia exercício + proteína: exercício resistido e ingestão proteica estimulam sinergicamente a síntese proteica muscular (MPS) por >=24h. (2) Ingestão diária recomendada: 1,4 a 2,0 g/kg/dia para a maioria dos praticantes de exercício visando construção e manutenção de massa muscular. Em déficit calórico (cutting) em indivíduos treinados, 2,3 a 3,1 g/kg/dia maximiza retenção de massa magra. (3) Dose por refeição e leucina: 0,25 g/kg ou 20 a 40 g de proteína de alta qualidade contendo 700 a 3000 mg de leucina + aminoácidos essenciais (EAAs). (4) Distribuição: fracionar a cada 3 a 4 horas ao longo do dia é superior a concentrar em 1-2 refeições. (5) Segurança: ingestões de 1,4 a 2,0 g/kg/dia são seguras e não prejudicam função renal ou metabolismo ósseo em indivíduos saudáveis. (6) Alimentos integrais suprem a meta, mas suplementos (whey, caseína, blends vegetais) são alternativa prática."
+    },
+    {
+      "id": "ciencia_morton_meta_proteina_2018",
+      "title": "Meta-análise: Suplementação Proteica e Treino Resistido — Limite de 1,62 g/kg/dia (Morton et al., BJSM 2018)",
+      "keywords": [
+        "morton",
+        "bjsm",
+        "meta-analise",
+        "proteina",
+        "1.6 g/kg",
+        "1.62",
+        "forca",
+        "massa magra",
+        "1rm",
+        "resistencia anabolica",
+        "idosos"
+      ],
+      "sources": [
+        "Morton RW, Murphy KT, McKellar SR, Schoenfeld BJ, Phillips SM, et al. Br J Sports Med. 2018;52(6):376-384 (49 ECRs, n=1863)"
+      ],
+      "content": "Meta-análise e meta-regressão de 49 ensaios clínicos randomizados (n=1.863 adultos saudáveis, Morton et al., BJSM 2018): (1) Suplementação proteica associada ao treino resistido aumentou ganhos de força máxima (1RM em ~2,49 kg), massa livre de gordura (~0,30 kg) e área de secção transversa da fibra muscular. (2) Ponto de saturação (breakpoint analysis): não houve ganhos adicionais estatisticamente significativos de massa livre de gordura acima de 1,62 g/kg/dia de proteína total (dieta + suplementos), embora intervalos de confiança superiores indiquem que atletas avançados possam se beneficiar de margem ligeiramente acima. (3) Moderadores: o efeito foi maior em indivíduos já treinados e menor com o avanço da idade, refletindo resistência anabólica relacionada ao envelhecimento."
+    },
+    {
+      "id": "ciencia_hall_ultraprocessados_2019",
+      "title": "Ensaio Clínico NIH: Dietas Ultraprocessadas Causam Excesso Calórico e Ganho de Peso (Hall et al., Cell Metabolism 2019)",
+      "keywords": [
+        "ultraprocessados",
+        "kevin hall",
+        "nih",
+        "cell metabolism",
+        "saciedade",
+        "calorias",
+        "ganho de peso",
+        "obesidade",
+        "velocidade de ingestao",
+        "nova"
+      ],
+      "sources": [
+        "Hall KD, Ayuketah A, Brychta R, et al. Ultra-Processed Diets Cause Excess Calorie Intake and Weight Gain: An Inpatient Randomized Controlled Trial of Ad Libitum Food Intake. Cell Metab. 2019;30(1):67-77.e3"
+      ],
+      "content": "Ensaio clínico randomizado cruzado em internação metabólica no NIH (20 adultos estáveis, 4 semanas contínuas — 2 semanas dieta ultraprocessada vs 2 semanas dieta in natura/minimamente processada, ad libitum, pareadas em calorias ofertadas, densidade energética, macronutrientes, açúcares, sódio e fibras): (1) Na dieta ultraprocessada, os participantes consumiram espontaneamente +508 ± 106 kcal/dia a mais. (2) Resultado ponderal: ganho médio de +0,9 kg em 2 semanas na dieta ultraprocessada vs perda média de -0,9 kg em 2 semanas na dieta não processada. (3) Mecanismo comportamental: maior velocidade de ingestão alimentar nos ultraprocessados, reduzindo sinais fisiológicos de saciedade. Conclusão clínica: limitar ultraprocessados é estratégia central para prevenção e tratamento da obesidade."
+    },
+    {
+      "id": "ciencia_predimed_mediterranea_2018",
+      "title": "Ensaio Clínico PREDIMED: Dieta Mediterrânea na Prevenção Cardiovascular (Estruch et al., NEJM 2018)",
+      "keywords": [
+        "predimed",
+        "dieta mediterranea",
+        "azeite extravirgem",
+        "oleaginosas",
+        "nozes",
+        "cardiovascular",
+        "avc",
+        "infarto",
+        "estruch",
+        "nejm"
+      ],
+      "sources": [
+        "Estruch R, Ros E, Salas-Salvadó J, et al. Primary Prevention of Cardiovascular Disease with a Mediterranean Diet Supplemented with Extra-Virgin Olive Oil or Nuts. N Engl J Med. 2018;378(25):e34 (PMID 29897867)"
+      ],
+      "content": "Ensaio clínico multicêntrico randomizado PREDIMED (7.447 participantes de alto risco cardiovascular — diabetes tipo 2 ou >=3 fatores de risco, Espanha, NEJM 2018): três braços — Dieta Mediterrânea + azeite de oliva extravirgem (1 L/semana), Dieta Mediterrânea + castanhas/nozes/amêndoas/avelãs (30 g/dia), e controle (dieta reduzida em gorduras). Achados principais: redução relativa de ~30% em eventos cardiovasculares maiores (infarto agudo do miocárdio, AVC ou morte cardiovascular) nos grupos de Dieta Mediterrânea suplementada em comparação ao controle, com destaque expressivo na redução da incidência de AVC."
+    },
+    {
+      "id": "ciencia_reynolds_fibras_carboidratos_2019",
+      "title": "Meta-análise OMS/Lancet: Qualidade dos Carboidratos, Fibras e Saúde Humana (Reynolds et al., The Lancet 2019)",
+      "keywords": [
+        "fibras",
+        "carboidratos",
+        "integrais",
+        "indice glicemico",
+        "lancet",
+        "oms",
+        "who",
+        "mortalidade",
+        "diabetes tipo 2",
+        "colesterol",
+        "reynolds"
+      ],
+      "sources": [
+        "Reynolds A, Mann J, Cummings J, Winter N, Mete E, Te Morenga L. Carbohydrate quality and human health: a series of systematic reviews and meta-analyses. Lancet. 2019;393(10170):434-445"
+      ],
+      "content": "Revisão sistemática e meta-análise encomendada pela OMS (185 estudos prospectivos, ~135 milhões de pessoas-ano, e 58 ensaios clínicos com 4.635 adultos, The Lancet 2019): (1) Maior ingestão de fibras alimentares associou-se a redução de 15% a 30% na mortalidade por todas as causas, mortalidade cardiovascular, doença coronariana, AVC, diabetes tipo 2 e câncer colorretal. (2) Nos ECRs, maior ingestão de fibras reduziu peso corporal, pressão arterial sistólica e colesterol total. (3) Dose-resposta ótima: 25 a 29 g/dia ou mais de fibras alimentares, com benefícios adicionais acima de 30 g/dia. (4) Grãos integrais mostraram proteção consistente semelhante; índice glicêmico/carga glicêmica tiveram associações menos consistentes do que fibras e integrais."
+    },
+    {
+      "id": "ciencia_fibras_microbiota_agcc_2024",
+      "title": "Revisão Sistemática (2023–2024): Fibras Alimentares, Microbiota Intestinal e Ácidos Graxos de Cadeia Curta (AGCC)",
+      "keywords": [
+        "microbiota",
+        "microbioma",
+        "agcc",
+        "scfa",
+        "butirato",
+        "propionato",
+        "acetato",
+        "prebiotico",
+        "inulina",
+        "amido resistente",
+        "bifidobacterium",
+        "faecalibacterium"
+      ],
+      "sources": [
+        "Systematic Reviews on Dietary Fiber, Gut Microbiota and Short-Chain Fatty Acids (PubMed/PMC 2023-2024)"
+      ],
+      "content": "Síntese de revisões sistemáticas recentes (PubMed/PMC 2023-2024) sobre fibras alimentares, microbiota e AGCC (acetato, propionato e butirato): (1) Resposta individualizada: intervenções com fibras nem sempre elevam uniformemente os AGCC fecais em adultos saudáveis; o perfil depende da dose, estrutura química da fibra (inulina, galactooligossacarídeos, amido resistente vs celulose), enterótipo basal e tempo de trânsito intestinal. (2) Modulação taxonômica: frutanos tipo inulina e GOS aumentam consistentemente Bifidobacterium e Lactobacillus, enquanto gêneros fibrolíticos (Bacteroides, Prevotella, Faecalibacterium, Roseburia) atuam via enzimas CAZymes. (3) Impacto metabólico e imunológico: AGCC sinalizam via receptores GPR41/GPR43 e inibição de HDACs, correlacionando-se com melhor sensibilidade à insulina, redução de HbA1c, reforço da barreira epitelial intestinal e modulação anti-inflamatória."
+    },
+    {
+      "id": "ciencia_vitamina_d_endocrine_2024",
+      "title": "Diretriz Clínica 2024: Vitamina D na Prevenção de Doenças (Endocrine Society, Demay et al., JCEM 2024)",
+      "keywords": [
+        "vitamina d",
+        "25(oh)d",
+        "endocrine society",
+        "2024",
+        "suplementacao",
+        "prediabetes",
+        "gestacao",
+        "idosos",
+        "rastreamento",
+        "jcem"
+      ],
+      "sources": [
+        "Demay MB, Pittas AG, et al. Vitamin D for the Prevention of Disease: An Endocrine Society Clinical Practice Guideline. J Clin Endocrinol Metab. 2024;109(8):1907-1947 (DOI: 10.1210/clinem/dgae290)"
+      ],
+      "content": "Diretriz Clínica da Endocrine Society (JCEM, julho/agosto 2024 — substitui a diretriz de 2011) sobre suplementação empírica e rastreamento de 25(OH)D para prevenção de doenças em indivíduos sem indicação prévia: (1) Grupos com benefício clínico comprovado para suplementação empírica (acima da DRI, sem exigir dosagem sérica de rotina): crianças e adolescentes de 1 a 18 anos (prevenção de raquitismo e infecções respiratórias), adultos >=75 anos (redução de mortalidade), gestantes (redução de complicações maternas e fetais) e pessoas com pré-diabetes (redução da progressão para diabetes tipo 2). (2) Adultos saudáveis de 19 a 74 anos sem indicações específicas: sugere-se contra suplementação rotineira acima das recomendações dietéticas padrão e contra rastreamento universal de 25(OH)D por falta de evidência consistente de benefício preventivo geral."
     }
   ]
 }
