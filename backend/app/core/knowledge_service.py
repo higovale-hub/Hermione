@@ -726,13 +726,14 @@ async def retrieve_knowledge_context_for_prompt(
     user_id: str | None,
     query: str,
     *,
-    limit: int = 4,
+    limit: int = 5,
+    min_score: float = 0.18,
 ) -> str:
-    """Automatic RAG block injected into Hermione's system prompt when learned knowledge matches."""
+    """Automatic RAG block injected into Hermione's system prompt when trained knowledge matches."""
     if not user_id or not (query or "").strip():
         return ""
     try:
-        matches = await search_knowledge_base(user_id, query, limit=limit, min_score=0.22)
+        matches = await search_knowledge_base(user_id, query, limit=limit, min_score=min_score)
     except Exception as exc:
         logger.debug("Knowledge RAG lookup skipped: %s", exc)
         return ""
@@ -741,11 +742,15 @@ async def retrieve_knowledge_context_for_prompt(
         return ""
 
     lines = [
-        "\n\n[BASE DE CONHECIMENTO APRENDIDA PELA HERMIONE]:",
-        "Use os trechos abaixo que o usuário já te ensinou (cite a fonte quando útil):",
+        "\n\n[CONHECIMENTO TREINADO NA NUVEM — FONTE PREFERENCIAL]:",
+        "REGRA DE PRIORIDADE MÁXIMA:",
+        "1. Se os trechos abaixo responderem ao assunto mencionado pelo usuário, use-os como FONTE PRINCIPAL E PREFERENCIAL (citando título/fonte quando útil).",
+        "2. Se os trechos abaixo forem INSUFICIENTES, INCOMPLETOS ou não cobrirem dados atuais pedidos, CHAME `web_search` imediatamente para buscar na internet com o Gemini.",
     ]
     for m in matches:
         ref = m["source_url"] or m["title"]
         heading = f" — {m['heading']}" if m.get("heading") else ""
-        lines.append(f"- [{m['topic']}] {m['title']}{heading} ({ref}):\n  {m['content'][:750]}")
+        lines.append(
+            f"- [{m['topic']}] (relevância {m['score']:.2f}) {m['title']}{heading} ({ref}):\n  {m['content'][:750]}"
+        )
     return "\n".join(lines)

@@ -186,7 +186,7 @@ class TestKnowledgeToolsAndRAG:
                 str(user.id),
                 "como evitar entupimento com PLA na X1C?",
             )
-            assert "BASE DE CONHECIMENTO APRENDIDA" in rag_block
+            assert "CONHECIMENTO TREINADO NA NUVEM" in rag_block
             assert "heat creep" in rag_block
 
             # 4. List & Forget

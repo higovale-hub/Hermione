@@ -236,6 +236,8 @@ async def store_context_node(state: AgentState) -> AgentState:
         logger.error(f"Failed to persist messages to PostgreSQL: {e}")
 
     # Trigger Learning Engine asynchronously (fire and forget)
+    from app.core.continuous_learning import run_continuous_learning
+
     person_id = state.get("person_id")
     if person_id and user_content and response:
         asyncio.create_task(run_learning_extraction(
@@ -243,5 +245,15 @@ async def store_context_node(state: AgentState) -> AgentState:
             user_message=user_content,
             assistant_response=response,
         ))
+
+    if user_id and user_content and response:
+        asyncio.create_task(
+            run_continuous_learning(
+                user_id=user_id,
+                user_message=user_content,
+                assistant_response=response,
+                intent=state.get("intent"),
+            )
+        )
 
     return state

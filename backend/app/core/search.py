@@ -519,12 +519,19 @@ async def web_search(query: str, max_results: int = 5) -> list[SearchResult]:
     return _dedupe_results(combined, max_results=max_results)
 
 
-def build_search_messages(user_text: str, results: list[SearchResult]) -> list[Any]:
-    """Build LLM messages combining Hermione's personality with live grounded search results."""
+def build_search_messages(
+    user_text: str,
+    results: list[SearchResult],
+    *,
+    trained_knowledge: str = "",
+) -> list[Any]:
+    """Build LLM messages combining Hermione's personality with trained knowledge + live web results."""
     lower = (user_text or "").lower()
     mode = "mixed" if "flamengo" in lower else "scientist"
     base_prompt = build_default_prompt_with_mode(mode)
     current_date = _format_current_date_br()
+
+    trained_block = f"\n{trained_knowledge}" if trained_knowledge else ""
 
     if results:
         formatted = "\n".join(
@@ -533,9 +540,10 @@ def build_search_messages(user_text: str, results: list[SearchResult]) -> list[A
             for idx, r in enumerate(results, start=1)
         )
         search_instructions = (
-            f"\n\nDATA E HORA ATUAL: {current_date}.\n"
+            f"\n\nDATA E HORA ATUAL: {current_date}.{trained_block}\n\n"
             "Você ACABOU de executar uma busca em tempo real na internet para responder ao usuário.\n"
             "REGRAS OBRIGATÓRIAS:\n"
+            "- Se houver [CONHECIMENTO TREINADO NA NUVEM — FONTE PREFERENCIAL] acima e ele responder ao assunto, dê prioridade a ele e complemente com os resultados da web abaixo.\n"
             "- NUNCA diga que seu treinamento terminou em outubro de 2023 ou que você não tem acesso à internet/tempo real!\n"
             "- Use os resultados reais abaixo como base factual atualizada, destacando datas e fontes relevantes.\n"
             "- Mantenha a personalidade autêntica da Hermione em português brasileiro (PT-BR).\n\n"
@@ -543,11 +551,11 @@ def build_search_messages(user_text: str, results: list[SearchResult]) -> list[A
         )
     else:
         search_instructions = (
-            f"\n\nDATA E HORA ATUAL: {current_date}.\n"
+            f"\n\nDATA E HORA ATUAL: {current_date}.{trained_block}\n\n"
             "Você tentou buscar na web agora, mas os buscadores não retornaram resultados para essa consulta exata.\n"
             "NUNCA mencione data de corte de treinamento (como 'outubro de 2023'). "
-            "Informe de forma direta que a consulta específica não retornou resultados no momento, "
-            "sugira reformular os termos ou enviar um link direto para você ler, e responda o que puder com clareza."
+            "Se houver conhecimento treinado acima, responda com base nele; caso contrário, informe de forma direta "
+            "que a consulta específica não retornou resultados no momento e sugira reformular os termos."
         )
 
     return [
@@ -605,7 +613,10 @@ async def handle_search_node(state: dict[str, Any]) -> dict[str, Any]:
         state["response"] = _format_offline_search_summary(user_text, results)
         return state
 
-    llm_messages = build_search_messages(user_text, results)
+    from app.core.knowledge_service import retrieve_knowledge_context_for_prompt
+
+    trained_ctx = await retrieve_knowledge_context_for_prompt(state.get("user_id"), user_text)
+    llm_messages = build_search_messages(user_text, results, trained_knowledge=trained_ctx)
     try:
         response, provider = await invoke_with_fallback(LLMRole.SEARCH, llm_messages)
         state["context"]["llm_provider"] = provider.value

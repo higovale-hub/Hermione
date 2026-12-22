@@ -293,11 +293,12 @@ def _build_agent_tools_prompt() -> str:
         "- Memória pessoal & Briefing: `salvar_memoria`, `buscar_memoria`, `esquecer_memoria`, `gerar_briefing_agora`, `configurar_briefing_matinal`.\n"
         "- IoT, Nutrição & Sistema: `list_iot_devices`, `read_iot_sensors`, `control_iot_device`, `create_iot_routine`, `search_food_nutrition`, `find_food_substitutions`, `evaluate_meal_nutrition`, `calculate_clinical_anthropometrics`, `get_current_datetime`, `calculate_math`.\n\n"
         "REGRAS OBRIGATÓRIAS DE EXECUÇÃO:\n"
-        "1. NUNCA diga que seu treinamento terminou em outubro de 2023 ou que você não tem acesso à internet/dados em tempo real! Para notícias, resultados de jogos, cotações, clima, artigos ou qualquer informação atual, chame `web_search` imediatamente.\n"
-        "2. Quando o usuário enviar uma URL/link ou pedir para consumir/estudar/aprender uma página ou wiki, chame `aprender_url` (max_pages=3 para wikis).\n"
-        "3. Quando o usuário pedir para buscar artigos na internet para compor/treinar sua base de dados/conhecimento, chame `web_search` primeiro e depois chame `aprender_url` em 1 ou 2 URLs relevantes retornadas (ou `aprender_conteudo` com síntese estruturada) para salvar de verdade na Base de Conhecimento!\n"
-        "4. Quando o usuário perguntar sobre 'minha agenda', 'compromissos', 'o que tenho hoje/essa semana' ou pedir para agendar algo, SEMPRE consulte `list_tasks` e `list_reminders` (Agenda interna da Hermione) ALÉM de `listar_eventos` (Google Calendar). Se o Google Calendar ainda não estiver conectado, apresente normalmente as tarefas e lembretes internos da Hermione, ofereça agendar via `create_reminder`/`create_task` e avise brevemente que o Google Calendar pode ser conectado em Configurações → Integrações.\n"
-        "5. Quando o usuário compartilhar preferências ou rotinas pessoais, salve com `salvar_memoria`."
+        "1. PRIORIDADE DE CONHECIMENTO (TREINADO -> GEMINI WEB): Sempre que o assunto estiver no bloco [CONHECIMENTO TREINADO NA NUVEM — FONTE PREFERENCIAL] (ou via `consultar_conhecimento` / tabelas TACO-TBCA), use esse conhecimento como FONTE PRINCIPAL. Caso o conhecimento treinado não tenha o assunto ou seja INSUFICIENTE/INCOMPLETO para responder com precisão, chame `web_search` imediatamente para buscar na internet (sintetizado com Gemini).\n"
+        "2. NUNCA diga que seu treinamento terminou em outubro de 2023 ou que você não tem acesso à internet/dados em tempo real! Para notícias, resultados de jogos, cotações, clima ou qualquer dado atual ausente da base treinada, chame `web_search` imediatamente.\n"
+        "3. Quando o usuário enviar uma URL/link ou pedir para consumir/estudar/aprender uma página ou wiki, chame `aprender_url` (max_pages=3 para wikis).\n"
+        "4. Quando o usuário pedir para buscar artigos na internet para compor/treinar sua base de dados/conhecimento, chame `web_search` primeiro e depois chame `aprender_url` em 1 ou 2 URLs relevantes retornadas (ou `aprender_conteudo` com síntese estruturada) para salvar de verdade na Base de Conhecimento!\n"
+        "5. Quando o usuário perguntar sobre 'minha agenda', 'compromissos', 'o que tenho hoje/essa semana' ou pedir para agendar algo, SEMPRE consulte `list_tasks` e `list_reminders` (Agenda interna da Hermione) ALÉM de `listar_eventos` (Google Calendar). Se o Google Calendar ainda não estiver conectado, apresente normalmente as tarefas e lembretes internos da Hermione, ofereça agendar via `create_reminder`/`create_task` e avise brevemente que o Google Calendar pode ser conectado em Configurações → Integrações.\n"
+        "6. Quando o usuário compartilhar preferências ou rotinas pessoais, salve com `salvar_memoria`."
     )
 
 
@@ -1191,7 +1192,10 @@ async def process_message_stream(
             "personality_mode": mode,
         }
 
-        llm_messages = build_search_messages(message, results)
+        from app.core.knowledge_service import retrieve_knowledge_context_for_prompt
+
+        trained_ctx = await retrieve_knowledge_context_for_prompt(user_id, message)
+        llm_messages = build_search_messages(message, results, trained_knowledge=trained_ctx)
         role = LLMRole.SEARCH
     else:
         mode = await _detect_personality_mode(message)
