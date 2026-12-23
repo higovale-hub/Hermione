@@ -71,6 +71,7 @@ class TestDomainToolsRegistration:
         assert search_tools == ["web_search"]
         assert set(iot_tools) == {
             "list_iot_devices",
+            "discover_iot_devices",
             "read_iot_sensors",
             "control_iot_device",
             "create_iot_routine",

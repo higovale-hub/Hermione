@@ -113,6 +113,46 @@ async def _handle_list_iot_devices(
     }
 
 
+class DiscoverIoTDevicesArgs(BaseModel):
+    """Parâmetros para varredura ativa de dispositivos MQTT."""
+
+    timeout_seconds: float = Field(
+        default=2.5,
+        ge=0.5,
+        le=8.0,
+        description="Tempo de espera (em segundos) para respostas MQTT após o broadcast.",
+    )
+
+
+async def _handle_discover_iot_devices(
+    args: DiscoverIoTDevicesArgs,
+    context: ToolContext,
+) -> dict[str, Any]:
+    manager = _get_mqtt_manager()
+    if manager is None:
+        return {
+            "mqtt_connected": False,
+            "newly_discovered": 0,
+            "total": 0,
+            "devices": [],
+            "message": "MQTTManager não está inicializado no momento.",
+        }
+
+    result = await manager.discover_devices(timeout_seconds=args.timeout_seconds)
+    devices = result.get("devices") or []
+    serialized = [
+        d.model_dump(mode="json") if hasattr(d, "model_dump") else dict(d)
+        for d in devices
+    ]
+    return {
+        "mqtt_connected": result.get("mqtt_connected", False),
+        "newly_discovered": result.get("newly_discovered", 0),
+        "new_device_ids": result.get("new_device_ids", []),
+        "total": result.get("total", len(serialized)),
+        "devices": serialized,
+    }
+
+
 class ReadIoTSensorsArgs(BaseModel):
     """Parâmetros para ler leituras recentes de sensores IoT."""
 
@@ -555,6 +595,18 @@ def register_builtin_domain_tools(registry: ToolRegistry) -> ToolRegistry:
             ),
             args_schema=ListIoTDevicesArgs,
             handler=_handle_list_iot_devices,
+            risk_level=ToolRiskLevel.READ,
+            category="iot",
+        ),
+        AgentTool(
+            name="discover_iot_devices",
+            display_name="Procurar dispositivos MQTT",
+            description=(
+                "Faz uma varredura ativa no broker MQTT (Hermione, Home Assistant, Tasmota e "
+                "Zigbee2MQTT) para descobrir novos dispositivos na rede e atualizar os existentes."
+            ),
+            args_schema=DiscoverIoTDevicesArgs,
+            handler=_handle_discover_iot_devices,
             risk_level=ToolRiskLevel.READ,
             category="iot",
         ),

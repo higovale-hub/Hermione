@@ -54,6 +54,26 @@ class DeviceCreateRequest(BaseModel):
     state: dict = Field(default_factory=dict)
 
 
+class DeviceDiscoverResponse(BaseModel):
+    """Resultado de varredura ativa de dispositivos via MQTT."""
+
+    mqtt_connected: bool
+    newly_discovered: int
+    new_device_ids: list[str]
+    total: int
+    devices: list[DeviceInfo]
+
+
+@router.post("/discover", response_model=DeviceDiscoverResponse)
+async def discover_devices(
+    timeout_seconds: float = 2.5,
+    current_user: User = Depends(get_current_user),
+):
+    """Dispara uma varredura ativa no broker MQTT para descobrir dispositivos."""
+    mqtt_manager = get_mqtt_manager()
+    return await mqtt_manager.discover_devices(timeout_seconds=timeout_seconds)
+
+
 @router.get("/", response_model=list[DeviceInfo])
 async def list_devices(
     current_user: User = Depends(get_current_user),

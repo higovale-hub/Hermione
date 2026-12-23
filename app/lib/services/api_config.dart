@@ -27,6 +27,7 @@ class ApiConfig {
   static const String synthesizePath = '/api/v1/voice/synthesize';
   static const String devicesPath = '/api/v1/devices/';
   static const String deviceCommandPath = '/api/v1/devices/command';
+  static const String deviceDiscoverPath = '/api/v1/devices/discover';
 
   // Conversation history
   static const String historyPath = '/api/v1/conversation/history';

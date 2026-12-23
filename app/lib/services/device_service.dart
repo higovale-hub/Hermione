@@ -78,6 +78,48 @@ class DeviceService {
     }
   }
 
+  /// Trigger active MQTT discovery scan on the backend.
+  /// POST /api/v1/devices/discover
+  Future<Map<String, dynamic>> discoverDevices({
+    double timeoutSeconds = 2.5,
+  }) async {
+    try {
+      final response = await _dio.post(
+        ApiConfig.deviceDiscoverPath,
+        queryParameters: {'timeout_seconds': timeoutSeconds},
+        options: Options(
+          sendTimeout: const Duration(seconds: 10),
+          receiveTimeout: const Duration(seconds: 15),
+        ),
+      );
+      final data = response.data is Map
+          ? Map<String, dynamic>.from(response.data as Map)
+          : <String, dynamic>{};
+      final rawDevices = data['devices'] as List<dynamic>? ?? const [];
+      return {
+        'mqtt_connected': data['mqtt_connected'] == true,
+        'newly_discovered': (data['newly_discovered'] as num?)?.toInt() ?? 0,
+        'total': (data['total'] as num?)?.toInt() ?? rawDevices.length,
+        'devices': rawDevices
+            .whereType<Map>()
+            .map((j) => Device.fromJson(Map<String, dynamic>.from(j)))
+            .toList(),
+      };
+    } on DioException catch (e) {
+      if (e.type == DioExceptionType.connectionTimeout ||
+          e.type == DioExceptionType.receiveTimeout ||
+          e.type == DioExceptionType.sendTimeout) {
+        throw DeviceException('Timeout ao procurar dispositivos MQTT.');
+      }
+      final detail = e.response?.data is Map
+          ? (e.response?.data['detail'] ?? e.response?.data['message'])
+          : null;
+      throw DeviceException(
+        detail?.toString() ?? 'Erro ao procurar dispositivos MQTT.',
+      );
+    }
+  }
+
   /// Register a new IoT device manually.
   /// POST /api/v1/devices/
   Future<Device> createDevice({

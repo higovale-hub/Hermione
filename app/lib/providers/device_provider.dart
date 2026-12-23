@@ -10,12 +10,14 @@ import 'package:Hermione_app/services/websocket_service.dart';
 class DeviceState {
   final List<Device> devices;
   final bool isLoading;
+  final bool isScanning;
   final String? error;
   final Map<String, String> pendingCommands; // deviceId -> "pending"
 
   const DeviceState({
     this.devices = const [],
     this.isLoading = false,
+    this.isScanning = false,
     this.error,
     this.pendingCommands = const {},
   });
@@ -23,12 +25,14 @@ class DeviceState {
   DeviceState copyWith({
     List<Device>? devices,
     bool? isLoading,
+    bool? isScanning,
     String? error,
     Map<String, String>? pendingCommands,
   }) {
     return DeviceState(
       devices: devices ?? this.devices,
       isLoading: isLoading ?? this.isLoading,
+      isScanning: isScanning ?? this.isScanning,
       error: error,
       pendingCommands: pendingCommands ?? this.pendingCommands,
     );
@@ -295,6 +299,30 @@ class DeviceNotifier extends StateNotifier<DeviceState> {
       state: response['state'] as Map<String, dynamic>? ?? device.state,
       status: response['status'] as String? ?? device.status,
     );
+  }
+
+  /// Trigger active MQTT discovery scan and update device list.
+  Future<Map<String, dynamic>?> discoverDevices() async {
+    if (_service == null || state.isScanning) return null;
+    state = state.copyWith(isScanning: true, error: null);
+    try {
+      final result = await _service!.discoverDevices();
+      if (!mounted) return result;
+      _lastFetchedAt = DateTime.now();
+      final devices = result['devices'] as List<Device>? ?? state.devices;
+      state = state.copyWith(
+        devices: devices,
+        isScanning: false,
+      );
+      return result;
+    } catch (e) {
+      if (!mounted) return null;
+      state = state.copyWith(
+        isScanning: false,
+        error: e.toString(),
+      );
+      return null;
+    }
   }
 
   /// Register a new IoT device manually.

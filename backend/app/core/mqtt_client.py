@@ -47,6 +47,10 @@ class MQTTManager:
     TOPIC_STATE = "hermione/devices/+/state"
     TOPIC_SENSORS = "hermione/devices/+/sensors"
     TOPIC_DISCOVERY = "hermione/devices/discovery"
+    TOPIC_DISCOVERY_REQUEST = "hermione/devices/discovery/request"
+    TOPIC_HA_DISCOVERY = "homeassistant/+/+/config"
+    TOPIC_TASMOTA_DISCOVERY = "tasmota/discovery/+/config"
+    TOPIC_Z2M_BRIDGE = "zigbee2mqtt/bridge/devices"
 
     def __init__(
         self,
@@ -180,10 +184,13 @@ class MQTTManager:
             await self._client.__aenter__()
             self._connected = True
 
-            # Subscribe to device topics
+            # Subscribe to device & discovery topics
             await self._client.subscribe(self.TOPIC_STATE)
             await self._client.subscribe(self.TOPIC_SENSORS)
             await self._client.subscribe(self.TOPIC_DISCOVERY)
+            await self._client.subscribe(self.TOPIC_HA_DISCOVERY)
+            await self._client.subscribe(self.TOPIC_TASMOTA_DISCOVERY)
+            await self._client.subscribe(self.TOPIC_Z2M_BRIDGE)
 
             logger.info(
                 "MQTT connected to %s:%d (tls=%s) and subscribed to device topics",
@@ -238,17 +245,79 @@ class MQTTManager:
         except Exception as e:
             logger.error("Error in MQTT message loop: %s", e)
 
-    async def _dispatch_message(self, topic: str, payload: dict) -> None:
+    async def _dispatch_message(self, topic: str, payload: Any) -> None:
         """Roteia mensagens recebidas para os handlers corretos."""
         parts = topic.split("/")
 
         # hermione/devices/discovery
-        if topic == "hermione/devices/discovery":
+        if topic == self.TOPIC_DISCOVERY and isinstance(payload, dict):
             await self._on_device_discovery(payload)
             return
 
+        # Home Assistant MQTT discovery: homeassistant/<component>/<node_id>/config
+        if (
+            len(parts) == 4
+            and parts[0] == "homeassistant"
+            and parts[3] == "config"
+            and isinstance(payload, dict)
+        ):
+            component = parts[1]
+            node_id = parts[2]
+            device_id = str(payload.get("unique_id") or payload.get("uniq_id") or node_id)
+            caps = ["turn_on", "turn_off", "status"] if component in {"light", "switch", "fan"} else ["status"]
+            await self._on_device_discovery(
+                {
+                    "device_id": device_id,
+                    "name": payload.get("name") or device_id,
+                    "type": component,
+                    "capabilities": caps,
+                }
+            )
+            return
+
+        # Tasmota MQTT discovery: tasmota/discovery/<mac>/config
+        if (
+            len(parts) == 4
+            and parts[0] == "tasmota"
+            and parts[1] == "discovery"
+            and parts[3] == "config"
+            and isinstance(payload, dict)
+        ):
+            mac = parts[2]
+            friendly = payload.get("fn")
+            name = friendly[0] if isinstance(friendly, list) and friendly else payload.get("dn") or payload.get("t") or mac
+            await self._on_device_discovery(
+                {
+                    "device_id": str(payload.get("t") or mac),
+                    "name": str(name),
+                    "type": "switch",
+                    "capabilities": ["turn_on", "turn_off", "status"],
+                }
+            )
+            return
+
+        # Zigbee2MQTT bridge devices: zigbee2mqtt/bridge/devices
+        if topic == self.TOPIC_Z2M_BRIDGE and isinstance(payload, list):
+            for entry in payload:
+                if not isinstance(entry, dict):
+                    continue
+                if entry.get("type") == "Coordinator":
+                    continue
+                dev_id = str(entry.get("ieee_address") or entry.get("friendly_name") or "").strip()
+                if not dev_id:
+                    continue
+                await self._on_device_discovery(
+                    {
+                        "device_id": dev_id,
+                        "name": str(entry.get("friendly_name") or dev_id),
+                        "type": "zigbee",
+                        "capabilities": ["turn_on", "turn_off", "status"],
+                    }
+                )
+            return
+
         # hermione/devices/{device_id}/state
-        if len(parts) == 4 and parts[0] == "hermione" and parts[1] == "devices":
+        if len(parts) == 4 and parts[0] == "hermione" and parts[1] == "devices" and isinstance(payload, dict):
             device_id = parts[2]
             suffix = parts[3]
 
@@ -474,3 +543,35 @@ class MQTTManager:
         if self._client and self._connected:
             topic = f"hermione/devices/{device_id}/state/get"
             await self._client.publish(topic, json.dumps({}).encode())
+
+    async def discover_devices(self, timeout_seconds: float = 2.5) -> dict[str, Any]:
+        """Executa uma varredura ativa no broker MQTT para descobrir dispositivos."""
+        before_ids = set(self.devices.keys())
+
+        if self._client and self._connected:
+            probe = json.dumps(
+                {
+                    "action": "discover",
+                    "requested_at": datetime.now(timezone.utc).isoformat(),
+                }
+            ).encode()
+            try:
+                await self._client.publish(self.TOPIC_DISCOVERY_REQUEST, probe)
+                await self._client.publish("cmnd/tasmotas/status", b"0")
+                await self._client.publish("zigbee2mqtt/bridge/request/devices/get", b"")
+                for dev_id in list(self.devices.keys()):
+                    await self.request_device_state(dev_id)
+            except Exception as e:
+                logger.warning("MQTT discovery probe publish failed: %s", e)
+
+            wait_s = min(max(float(timeout_seconds), 0.2), 8.0)
+            await asyncio.sleep(wait_s)
+
+        new_ids = sorted(set(self.devices.keys()) - before_ids)
+        return {
+            "mqtt_connected": bool(self._connected),
+            "newly_discovered": len(new_ids),
+            "new_device_ids": new_ids,
+            "total": len(self.devices),
+            "devices": list(self.devices.values()),
+        }

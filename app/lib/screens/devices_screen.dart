@@ -52,6 +52,22 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
                 ),
               ),
               const Spacer(),
+              OutlinedButton.icon(
+                key: const Key('discover_mqtt_button'),
+                onPressed:
+                    deviceState.isScanning ? null : () => _scanMqtt(context),
+                icon: deviceState.isScanning
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.radar, size: 18),
+                label: Text(
+                  deviceState.isScanning ? 'Buscando...' : 'Procurar MQTT',
+                ),
+              ),
+              const SizedBox(width: 8),
               FilledButton.icon(
                 key: const Key('add_device_button'),
                 onPressed: () => _showAddDeviceDialog(context),
@@ -97,10 +113,33 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
               style: TextStyle(color: Colors.grey),
             ),
             const SizedBox(height: 16),
-            OutlinedButton.icon(
-              onPressed: () => _showAddDeviceDialog(context),
-              icon: const Icon(Icons.add),
-              label: const Text('Adicionar Dispositivo'),
+            Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                OutlinedButton.icon(
+                  onPressed:
+                      deviceState.isScanning ? null : () => _scanMqtt(context),
+                  icon: deviceState.isScanning
+                      ? const SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.radar),
+                  label: Text(
+                    deviceState.isScanning
+                        ? 'Procurando na rede...'
+                        : 'Procurar via MQTT',
+                  ),
+                ),
+                FilledButton.icon(
+                  onPressed: () => _showAddDeviceDialog(context),
+                  icon: const Icon(Icons.add),
+                  label: const Text('Adicionar Dispositivo'),
+                ),
+              ],
             ),
           ],
         ),
@@ -136,6 +175,33 @@ class _DevicesScreenState extends ConsumerState<DevicesScreen> {
     final isPoweredOn = device.state['power'] == true;
     final action = isPoweredOn ? 'turn_off' : 'turn_on';
     ref.read(deviceProvider.notifier).sendCommand(device.deviceId, action);
+  }
+
+  Future<void> _scanMqtt(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final res = await ref.read(deviceProvider.notifier).discoverDevices();
+    if (!mounted) return;
+    if (res == null) {
+      final err = ref.read(deviceProvider).error;
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(err ?? 'Não foi possível executar a busca MQTT.'),
+        ),
+      );
+      return;
+    }
+    final connected = res['mqtt_connected'] == true;
+    final newly = (res['newly_discovered'] as int?) ?? 0;
+    final total = (res['total'] as int?) ?? 0;
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          connected
+              ? 'Varredura MQTT concluída: $newly novo(s), $total no total.'
+              : 'Broker MQTT desconectado no servidor. Exibindo $total dispositivo(s) salvo(s).',
+        ),
+      ),
+    );
   }
 
   Future<void> _confirmDeleteDevice(BuildContext context, Device device) async {
