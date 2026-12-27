@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:Hermione_app/main.dart';
 import 'package:Hermione_app/models/auth_state.dart';
+import 'package:Hermione_app/providers/agent_state_provider.dart';
 import 'package:Hermione_app/providers/auth_provider.dart';
 import 'package:Hermione_app/providers/chat_provider.dart';
 import 'package:Hermione_app/screens/home_screen.dart';
@@ -378,9 +379,24 @@ void main() {
                 1000,
       );
 
+      final stubDio = Dio(BaseOptions(baseUrl: 'http://localhost:8000'));
+      stubDio.httpClientAdapter = _StubAdapter((options) async {
+        final body = options.path.contains('/history')
+            ? '{"conversations": [], "total": 0, "has_more": false}'
+            : '{"tasks": [], "reminders": [], "notes": []}';
+        return ResponseBody.fromString(
+          body,
+          200,
+          headers: {
+            Headers.contentTypeHeader: ['application/json'],
+          },
+        );
+      });
+
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            dioProvider.overrideWithValue(stubDio),
             authProvider.overrideWith(
               (ref) => _ControlledAuthNotifier(
                 AuthState(
@@ -394,11 +410,15 @@ void main() {
               ),
             ),
             chatProvider.overrideWith((ref) => _NoopChatNotifier(ref)),
+            agentStateProvider.overrideWith(
+              (ref) => AgentStateNotifier(enableSleepTimer: false),
+            ),
           ],
           child: const HermioneApp(),
         ),
       );
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
 
       expect(find.byType(HomeScreen), findsOneWidget);
       expect(find.byType(LoginScreen), findsNothing);

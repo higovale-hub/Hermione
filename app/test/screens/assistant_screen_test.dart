@@ -13,7 +13,7 @@ class _FakeProductivityNotifier extends ProductivityNotifier {
   }
 
   @override
-  Future<void> refreshAll() async {}
+  Future<void> refreshAll({bool force = false}) async {}
 }
 
 void main() {

@@ -89,6 +89,7 @@ class FakeAuthService extends AuthService {
   Future<String> login({
     required String email,
     required String password,
+    bool rememberMe = true,
   }) async {
     loginCalled = true;
     if (shouldFail) {
@@ -101,6 +102,7 @@ class FakeAuthService extends AuthService {
   Future<String> register({
     required String email,
     required String password,
+    bool rememberMe = true,
   }) async {
     if (shouldFail) {
       throw AuthException('Email já registrado.', statusCode: 409);

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:Hermione_app/screens/chat_screen.dart';
+import 'package:Hermione_app/providers/agent_state_provider.dart';
 import 'package:Hermione_app/providers/chat_provider.dart';
 import 'package:Hermione_app/providers/voice_provider.dart';
 import 'package:Hermione_app/models/chat_message.dart';
@@ -16,6 +17,9 @@ void main() {
     }) {
       return ProviderScope(
         overrides: [
+          agentStateProvider.overrideWith(
+            (ref) => AgentStateNotifier(enableSleepTimer: false),
+          ),
           chatProvider.overrideWith((ref) {
             final notifier = ChatNotifier(ref);
             // We can't easily set initial state, but we can test the UI elements
@@ -34,37 +38,43 @@ void main() {
     testWidgets('shows empty state with welcome message when no messages',
         (tester) async {
       await tester.pumpWidget(buildTestWidget());
-      await tester.pumpAndSettle();
+      await tester.pump();
 
-      expect(find.text('Olá! Eu sou a Hermione.'), findsOneWidget);
-      expect(find.text('Como posso te ajudar?'), findsOneWidget);
+      expect(
+        find.textContaining('Eu sou a Hermione.'),
+        findsOneWidget,
+      );
+      expect(
+        find.text('Como posso acelerar o seu dia agora?'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('displays text input field', (tester) async {
       await tester.pumpWidget(buildTestWidget());
-      await tester.pumpAndSettle();
+      await tester.pump();
 
       expect(find.byType(TextField), findsOneWidget);
-      expect(find.text('Digite uma mensagem...'), findsOneWidget);
+      expect(find.text('Mensagem para a Hermione...'), findsOneWidget);
     });
 
     testWidgets('displays send button', (tester) async {
       await tester.pumpWidget(buildTestWidget());
-      await tester.pumpAndSettle();
+      await tester.pump();
 
-      expect(find.byIcon(Icons.send), findsOneWidget);
+      expect(find.byIcon(Icons.arrow_upward_rounded), findsOneWidget);
     });
 
     testWidgets('displays microphone button', (tester) async {
       await tester.pumpWidget(buildTestWidget());
-      await tester.pumpAndSettle();
+      await tester.pump();
 
-      expect(find.byIcon(Icons.mic), findsOneWidget);
+      expect(find.byIcon(Icons.mic_none_rounded), findsOneWidget);
     });
 
     testWidgets('can type text into the input field', (tester) async {
       await tester.pumpWidget(buildTestWidget());
-      await tester.pumpAndSettle();
+      await tester.pump();
 
       await tester.enterText(find.byType(TextField), 'Olá Hermione!');
       await tester.pump();

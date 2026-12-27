@@ -155,10 +155,11 @@ void main() {
       expect(notifier.isValidMessage('\t\n'), isFalse);
     });
 
-    test('returns false for message over 2000 chars', () {
+    test('returns false for message over default limit (12000 chars)', () {
       final notifier = container.read(chatProvider.notifier);
-      final message = 'a' * 2001;
+      final message = 'a' * 12001;
       expect(notifier.isValidMessage(message), isFalse);
+      expect(notifier.isValidMessage('a' * 2001, maxLength: 2000), isFalse);
     });
 
     test('trims whitespace before validating', () {
@@ -184,12 +185,12 @@ void main() {
     );
 
     propertyTest(
-      'invalid messages (empty, whitespace, >2000 chars) always rejected',
+      'invalid messages (empty, whitespace, >2000 chars with maxLength=2000) always rejected',
       iterations: 100,
       body: (random, i) {
         final notifier = container.read(chatProvider.notifier);
         final msg = generateInvalidMessage(random);
-        expect(notifier.isValidMessage(msg), isFalse,
+        expect(notifier.isValidMessage(msg, maxLength: 2000), isFalse,
             reason: 'Message "$msg" should be invalid');
       },
     );
@@ -205,7 +206,7 @@ void main() {
       await notifier.sendMessage('   ');
       expect(container.read(chatProvider).messages, isEmpty);
 
-      await notifier.sendMessage('a' * 2001);
+      await notifier.sendMessage('a' * 12001);
       expect(container.read(chatProvider).messages, isEmpty);
     });
 

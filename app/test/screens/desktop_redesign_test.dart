@@ -127,7 +127,7 @@ void main() {
     addTearDown(notifier.dispose);
 
     expect(notifier.state.state, 'idle');
-    expect(notifier.state.assetPath, 'assets/hermione/idle.png');
+    expect(notifier.state.assetPath, 'assets/hermione/idle.webp');
 
     // Speaking (priority 90) blocks lower-priority thinking (70) unless forced
     notifier.transition('speaking', bubbleText: 'Falando...');
@@ -135,14 +135,24 @@ void main() {
     notifier.transition('thinking');
     expect(notifier.state.state, 'speaking');
 
-    // Pending sprite ('sad') falls back safely to thinking.png
+    // Mood 'sad' uses animated WebP by default and safe fallback PNG when animations paused
     notifier.applyMoodFromResponse('sad', bubbleText: 'Ops!');
     expect(notifier.state.state, 'sad');
+    expect(notifier.state.assetPath, 'assets/hermione/sad.webp');
+
+    notifier.updateSettings(
+      notifier.state.settings.copyWith(pauseAnimations: true),
+    );
     expect(notifier.state.assetPath, 'assets/hermione/thinking.png');
 
-    // Dragging (priority 100) falls back safely to idle.png
+    // Dragging (priority 100) uses dragging.webp or idle.png when paused
     notifier.transition('dragging');
     expect(notifier.state.state, 'dragging');
     expect(notifier.state.assetPath, 'assets/hermione/idle.png');
+
+    notifier.updateSettings(
+      notifier.state.settings.copyWith(pauseAnimations: false),
+    );
+    expect(notifier.state.assetPath, 'assets/hermione/dragging.webp');
   });
 }
