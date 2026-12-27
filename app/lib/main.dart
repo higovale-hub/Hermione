@@ -25,9 +25,9 @@ import 'package:Hermione_app/theme/hermione_theme.dart';
 final dioProvider = Provider<Dio>((ref) {
   final baseOptions = BaseOptions(
     baseUrl: ApiConfig.baseUrl,
-    connectTimeout: const Duration(seconds: 15),
-    receiveTimeout: const Duration(seconds: 15),
-    sendTimeout: const Duration(seconds: 15),
+    connectTimeout: const Duration(seconds: 20),
+    receiveTimeout: const Duration(seconds: 35),
+    sendTimeout: const Duration(seconds: 35),
     headers: {'Content-Type': 'application/json'},
   );
   final dio = Dio(baseOptions);

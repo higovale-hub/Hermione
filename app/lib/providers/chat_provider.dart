@@ -620,6 +620,10 @@ class ChatNotifier extends StateNotifier<ChatState> {
           if (state.conversationId != null)
             'conversation_id': state.conversationId,
         },
+        options: Options(
+          receiveTimeout: const Duration(seconds: 60),
+          sendTimeout: const Duration(seconds: 30),
+        ),
       );
 
       final data = response.data as Map<String, dynamic>;

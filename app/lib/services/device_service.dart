@@ -15,15 +15,15 @@ class DeviceService {
         ));
 
   /// Fetch all registered devices.
-  /// GET /api/v1/devices/ with 5s timeout.
+  /// GET /api/v1/devices/ with 15s timeout.
   /// Returns a list of Device objects parsed from JSON.
   Future<List<Device>> fetchDevices() async {
     try {
       final response = await _dio.get(
         ApiConfig.devicesPath,
         options: Options(
-          sendTimeout: const Duration(seconds: 5),
-          receiveTimeout: const Duration(seconds: 5),
+          sendTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 15),
         ),
       );
       final List<dynamic> data = response.data is List
@@ -59,8 +59,8 @@ class DeviceService {
           'params': params,
         },
         options: Options(
-          sendTimeout: const Duration(seconds: 10),
-          receiveTimeout: const Duration(seconds: 10),
+          sendTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 20),
         ),
       );
       return response.data is Map<String, dynamic>
@@ -88,8 +88,8 @@ class DeviceService {
         ApiConfig.deviceDiscoverPath,
         queryParameters: {'timeout_seconds': timeoutSeconds},
         options: Options(
-          sendTimeout: const Duration(seconds: 10),
-          receiveTimeout: const Duration(seconds: 15),
+          sendTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 25),
         ),
       );
       final data = response.data is Map
@@ -141,8 +141,8 @@ class DeviceService {
           'state': <String, dynamic>{},
         },
         options: Options(
-          sendTimeout: const Duration(seconds: 10),
-          receiveTimeout: const Duration(seconds: 10),
+          sendTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 20),
         ),
       );
       return Device.fromJson(Map<String, dynamic>.from(response.data as Map));
@@ -168,8 +168,8 @@ class DeviceService {
       await _dio.delete(
         '${ApiConfig.devicesPath}$deviceId',
         options: Options(
-          sendTimeout: const Duration(seconds: 10),
-          receiveTimeout: const Duration(seconds: 10),
+          sendTimeout: const Duration(seconds: 15),
+          receiveTimeout: const Duration(seconds: 20),
         ),
       );
     } on DioException catch (e) {
