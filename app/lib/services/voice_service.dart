@@ -128,12 +128,9 @@ class VoiceService {
 
   /// Stop recording and return the path to the recorded audio file.
   ///
-  /// Validates that the recording duration is at least [minRecordingDurationSeconds].
-  /// Returns `null` if recording duration is less than 1 second (audio is discarded).
-  /// Returns the file path if duration is valid.
-  ///
-  /// Returns `null` if recording was not active.
-  Future<String?> stopRecording() async {
+  /// Validates that the recording duration is at least [minDurationMs] (defaults
+  /// to [minRecordingDurationSeconds] * 1000).
+  Future<String?> stopRecording({int? minDurationMs}) async {
     // Cancel auto-stop timer since we're stopping manually.
     _autoStopTimer?.cancel();
     _autoStopTimer = null;
@@ -154,8 +151,9 @@ class VoiceService {
 
     final path = await _recorder.stop();
 
-    // Check minimum duration requirement (>= 1 second).
-    if (duration.inMilliseconds < (minRecordingDurationSeconds * 1000)) {
+    final requiredMs = minDurationMs ?? (minRecordingDurationSeconds * 1000);
+    // Check minimum duration requirement.
+    if (duration.inMilliseconds < requiredMs) {
       // Discard recording file if too short (native platforms only).
       if (path != null && !kIsWeb) {
         try {
@@ -230,14 +228,18 @@ class VoiceService {
         data: formData,
         options: Options(
           headers: {'Content-Type': 'multipart/form-data'},
+          sendTimeout: const Duration(seconds: 30),
+          receiveTimeout: const Duration(seconds: 45),
         ),
       );
 
-      return response.data['text'] as String;
+      final text = response.data is Map ? response.data['text'] : null;
+      return (text ?? '').toString();
     } on DioException catch (e) {
+      final body = e.response?.data;
+      final detail = body is Map ? (body['detail'] ?? body['message']) : null;
       throw VoiceException(
-        e.response?.data?['message'] ??
-            'Erro ao transcrever áudio. Tente novamente.',
+        detail?.toString() ?? 'Erro ao transcrever áudio. Tente novamente.',
       );
     }
   }

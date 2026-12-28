@@ -6,7 +6,6 @@ import 'package:Hermione_app/providers/agent_state_provider.dart';
 import 'package:Hermione_app/providers/chat_provider.dart';
 import 'package:Hermione_app/providers/voice_provider.dart';
 import 'package:Hermione_app/models/chat_message.dart';
-import 'package:Hermione_app/services/websocket_service.dart';
 
 void main() {
   group('ChatScreen widget tests', () {
@@ -80,6 +79,20 @@ void main() {
       await tester.pump();
 
       expect(find.text('Olá Hermione!'), findsOneWidget);
+    });
+
+    testWidgets('tapping microphone shows immediate feedback when unauthenticated',
+        (tester) async {
+      await tester.pumpWidget(buildTestWidget());
+      await tester.pump();
+
+      await tester.tap(find.byKey(const Key('composer_mic_button')));
+      await tester.pump();
+
+      expect(
+        find.text('Faça login para usar o comando de voz.'),
+        findsOneWidget,
+      );
     });
   });
 

@@ -101,11 +101,14 @@ class TestProperty1CreationVerbDevTask:
         message = f"{prefix} {verb} {context}".strip()
         assume(len(message) > 0)
 
-        # Ensure no IoT keywords are present (would override due to precedence)
+        # Ensure no IoT or domain-priority keywords are present (would override due to precedence)
+        from app.core.nutrition_kb import is_nutrition_query
+
         msg_lower = message.lower()
         iot_keywords = ["liga", "desliga", "acende", "apaga", "brilho",
                         "dispositivo", "luz", "lâmpada", "ventilador"]
         assume(not any(kw in msg_lower for kw in iot_keywords))
+        assume(not is_nutrition_query(message))
 
         state = _make_state(message)
 
@@ -211,11 +214,14 @@ class TestProperty4MockModeKeywordClassification:
         message = f"{keyword} {suffix}".strip()
         assume(len(message) > 0)
 
-        # Ensure no IoT keywords are present (would override due to precedence)
+        # Ensure no IoT or domain-priority keywords are present (would override due to precedence)
+        from app.core.nutrition_kb import is_nutrition_query
+
         msg_lower = message.lower()
         iot_keywords = ["liga", "desliga", "acende", "apaga", "brilho",
                         "dispositivo", "luz", "lâmpada", "ventilador"]
         assume(not any(kw in msg_lower for kw in iot_keywords))
+        assume(not is_nutrition_query(message))
 
         state = _make_state(message)
 

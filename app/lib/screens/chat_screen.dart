@@ -54,9 +54,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
   /// Whether the composer TextField currently has focus (drives `#4FD1B8` border).
   bool _isInputFocused = false;
 
-  /// Timestamp when long press started on mic button.
-  DateTime? _micPressStart;
-
   /// Timer for the 500ms hold threshold.
   Timer? _holdTimer;
 
@@ -279,14 +276,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     });
   }
 
-  /// Handles long press start on mic button (>= 500ms to activate).
+  /// Handles immediate tap-to-toggle on mic button (works smoothly on both Web & Mobile).
+  Future<void> _onMicTap() async {
+    final voiceState = ref.read(voiceProvider);
+    if (voiceState.isRecording) {
+      await _stopRecordingAndProcess();
+    } else if (voiceState.isIdle) {
+      await ref.read(voiceProvider.notifier).startRecordingImmediately();
+    }
+  }
+
+  /// Handles long press start on mic button (starts recording immediately when hold triggers).
   /// Validates: Requirements 3.1
   void _onMicLongPressStart(LongPressStartDetails details) {
-    _micPressStart = DateTime.now();
     _holdTimer?.cancel();
-    _holdTimer = Timer(const Duration(milliseconds: 500), () async {
-      await ref.read(voiceProvider.notifier).startRecording();
-    });
+    _holdTimer = null;
+    ref.read(voiceProvider.notifier).startRecordingImmediately();
   }
 
   /// Handles long press end on mic button.
@@ -299,7 +304,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
     if (voiceState.isRecording) {
       _stopRecordingAndProcess();
     }
-    _micPressStart = null;
   }
 
   Future<void> _stopRecordingAndProcess() async {
@@ -489,10 +493,15 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
               onDismiss: () => ref.read(chatProvider.notifier).dismissError(),
             ),
 
-          // Recording indicator with wave animation and duration counter
+          // Recording indicator with wave animation, duration, and cancel/send actions
           // Validates: Requirements 3.4
           if (voiceState.isRecording)
-            _RecordingIndicator(duration: voiceState.recordingDuration),
+            _RecordingIndicator(
+              duration: voiceState.recordingDuration,
+              onStopAndSend: _stopRecordingAndProcess,
+              onCancel: () =>
+                  ref.read(voiceProvider.notifier).cancelRecording(),
+            ),
 
           // Playback progress bar
           // Validates: Requirements 3.5
@@ -974,39 +983,64 @@ class _ChatScreenState extends ConsumerState<ChatScreen> {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      // Microphone button — press-and-hold >= 500ms, aligned inside card
+                      // Microphone button — tap to toggle OR press-and-hold, aligned inside card
                       Tooltip(
-                        message: isRecording
-                            ? 'Solte para enviar áudio'
-                            : 'Segure para gravar áudio',
-                        child: GestureDetector(
-                          key: const Key('composer_mic_button'),
-                          onLongPressStart: (isLoading ||
+                        message: voiceState.isProcessing
+                            ? 'Transcrevendo áudio...'
+                            : isRecording
+                                ? 'Toque ou solte para enviar áudio'
+                                : 'Toque para gravar (ou segure)',
+                        child: MouseRegion(
+                          cursor: (isLoading ||
                                   voiceState.isProcessing ||
                                   voiceState.isPlaying)
-                              ? null
-                              : _onMicLongPressStart,
-                          onLongPressEnd: (isLoading ||
-                                  voiceState.isProcessing ||
-                                  voiceState.isPlaying)
-                              ? null
-                              : _onMicLongPressEnd,
-                          child: AnimatedContainer(
-                            duration: const Duration(milliseconds: 200),
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color: isRecording
-                                  ? Colors.red.shade600
-                                  : Colors.transparent,
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Icon(
-                              isRecording ? Icons.stop : Icons.mic_none_rounded,
-                              color: isRecording
-                                  ? Colors.white
-                                  : HermioneColors.textSecondary,
-                              size: 20,
+                              ? SystemMouseCursors.basic
+                              : SystemMouseCursors.click,
+                          child: GestureDetector(
+                            key: const Key('composer_mic_button'),
+                            behavior: HitTestBehavior.opaque,
+                            onTap: (isLoading ||
+                                    voiceState.isProcessing ||
+                                    voiceState.isPlaying)
+                                ? null
+                                : _onMicTap,
+                            onLongPressStart: (isLoading ||
+                                    voiceState.isProcessing ||
+                                    voiceState.isPlaying)
+                                ? null
+                                : _onMicLongPressStart,
+                            onLongPressEnd: (isLoading ||
+                                    voiceState.isProcessing ||
+                                    voiceState.isPlaying)
+                                ? null
+                                : _onMicLongPressEnd,
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 200),
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                color: isRecording
+                                    ? Colors.red.shade600
+                                    : Colors.transparent,
+                                borderRadius: BorderRadius.circular(10),
+                              ),
+                              child: voiceState.isProcessing
+                                  ? const Padding(
+                                      padding: EdgeInsets.all(9),
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        color: HermioneColors.accentPrimary,
+                                      ),
+                                    )
+                                  : Icon(
+                                      isRecording
+                                          ? Icons.stop
+                                          : Icons.mic_none_rounded,
+                                      color: isRecording
+                                          ? Colors.white
+                                          : HermioneColors.textSecondary,
+                                      size: 20,
+                                    ),
                             ),
                           ),
                         ),
@@ -1188,8 +1222,14 @@ class _ErrorBanner extends StatelessWidget {
 /// Recording indicator with wave animation and duration counter.
 /// Validates: Requirements 3.4
 class _RecordingIndicator extends StatefulWidget {
-  const _RecordingIndicator({required this.duration});
+  const _RecordingIndicator({
+    required this.duration,
+    this.onStopAndSend,
+    this.onCancel,
+  });
   final Duration duration;
+  final VoidCallback? onStopAndSend;
+  final VoidCallback? onCancel;
 
   @override
   State<_RecordingIndicator> createState() => _RecordingIndicatorState();
@@ -1270,6 +1310,31 @@ class _RecordingIndicatorState extends State<_RecordingIndicator>
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
+          if (widget.onCancel != null) ...[
+            const SizedBox(width: 14),
+            TextButton.icon(
+              onPressed: widget.onCancel,
+              icon: const Icon(Icons.close, size: 16),
+              label: const Text('Cancelar'),
+              style: TextButton.styleFrom(
+                foregroundColor: Colors.grey.shade300,
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+          ],
+          if (widget.onStopAndSend != null) ...[
+            const SizedBox(width: 6),
+            FilledButton.icon(
+              onPressed: widget.onStopAndSend,
+              icon: const Icon(Icons.send_rounded, size: 15),
+              label: const Text('Enviar'),
+              style: FilledButton.styleFrom(
+                backgroundColor: HermioneColors.accentPrimary,
+                foregroundColor: const Color(0xFF0A1418),
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+          ],
         ],
       ),
     );

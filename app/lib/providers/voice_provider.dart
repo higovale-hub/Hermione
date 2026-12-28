@@ -104,9 +104,6 @@ class VoiceNotifier extends StateNotifier<VoiceState> {
   /// Validates: Requirements 11.4
   final AudioCacheManager _audioCache = AudioCacheManager();
 
-  /// Timestamp of when the user initiated the hold gesture.
-  DateTime? _holdStartTime;
-
   /// Timer to check if the 500ms hold threshold is met.
   Timer? _holdTimer;
 
@@ -135,10 +132,14 @@ class VoiceNotifier extends StateNotifier<VoiceState> {
   ///
   /// Validates: Requirements 3.1
   Future<void> startRecording() async {
-    if (_voiceService == null) return;
+    if (_voiceService == null) {
+      state = state.copyWith(
+        error: 'Faça login para usar o comando de voz.',
+      );
+      return;
+    }
     if (!state.isIdle) return;
 
-    _holdStartTime = DateTime.now();
     _recordingStarted = false;
 
     // Start the 500ms hold timer
@@ -146,6 +147,50 @@ class VoiceNotifier extends StateNotifier<VoiceState> {
     _holdTimer = Timer(_minHoldDuration, () async {
       await _activateRecording();
     });
+  }
+
+  /// Starts recording immediately without waiting for a hold timer.
+  /// Ideal for tap-to-toggle and web browser user-gesture requirements.
+  Future<void> startRecordingImmediately() async {
+    if (_voiceService == null) {
+      final token = _ref.read(authProvider).token;
+      if (token != null && token.isNotEmpty) {
+        _voiceService = VoiceService(token: token);
+        _voiceService!.onAutoStop = _handleAutoStop;
+      } else {
+        state = state.copyWith(
+          error: 'Faça login para usar o comando de voz.',
+        );
+        return;
+      }
+    }
+    if (!state.isIdle) return;
+
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    _recordingStarted = false;
+    await _activateRecording();
+  }
+
+  /// Cancels an active recording without sending for transcription.
+  Future<void> cancelRecording() async {
+    _holdTimer?.cancel();
+    _holdTimer = null;
+    _stopDurationCounter();
+    _recordingStarted = false;
+    try {
+      await _voiceService?.stopRecording();
+    } catch (_) {}
+    state = state.copyWith(
+      recordingState: RecordingState.idle,
+      recordingDuration: Duration.zero,
+      error: null,
+    );
+  }
+
+  /// Clears any current voice error message.
+  void clearError() {
+    state = state.copyWith(error: null);
   }
 
   /// Actually starts the recording after the 500ms hold threshold.
@@ -217,13 +262,11 @@ class VoiceNotifier extends StateNotifier<VoiceState> {
 
     // If recording never started (released before 500ms), do nothing
     if (!_recordingStarted) {
-      _holdStartTime = null;
       return null;
     }
 
     _stopDurationCounter();
     _recordingStarted = false;
-    _holdStartTime = null;
 
     state = state.copyWith(
       recordingState: RecordingState.processing,
@@ -231,14 +274,24 @@ class VoiceNotifier extends StateNotifier<VoiceState> {
     );
 
     try {
-      final filePath = await _voiceService!.stopRecording();
+      final filePath = await _voiceService!.stopRecording(minDurationMs: 400);
       if (filePath == null) {
-        // Recording was too short (< 1s), discard silently
-        state = state.copyWith(recordingState: RecordingState.idle);
+        // Recording was too short (< 400ms): notify user instead of silent fail
+        state = state.copyWith(
+          recordingState: RecordingState.idle,
+          error: 'Áudio muito curto. Fale um pouco mais antes de parar.',
+        );
         return null;
       }
 
       final text = await _voiceService!.transcribe(filePath);
+      if (text.trim().isEmpty) {
+        state = state.copyWith(
+          recordingState: RecordingState.idle,
+          error: 'Não foi possível identificar fala no áudio.',
+        );
+        return null;
+      }
       state = state.copyWith(
         recordingState: RecordingState.idle,
         transcribedText: text,
@@ -449,16 +502,16 @@ class VoiceNotifier extends StateNotifier<VoiceState> {
     }
   }
 
-  /// Toggle recording on/off (tap-to-toggle mode).
+  /// Toggle recording on/off immediately (tap-to-toggle mode).
   ///
-  /// If idle, starts recording (with 500ms hold logic).
+  /// If idle, starts recording right away (preserving web user gesture).
   /// If recording, stops and transcribes.
   /// Returns the transcribed text when stopping, null otherwise.
   Future<String?> toggleRecording() async {
     if (state.isRecording) {
       return await stopRecordingAndTranscribe();
     } else if (state.isIdle) {
-      await startRecording();
+      await startRecordingImmediately();
       return null;
     }
     return null;
@@ -471,7 +524,6 @@ class VoiceNotifier extends StateNotifier<VoiceState> {
     _stopDurationCounter();
     _stopPlaybackProgress();
     _recordingStarted = false;
-    _holdStartTime = null;
     state = const VoiceState();
   }
 
